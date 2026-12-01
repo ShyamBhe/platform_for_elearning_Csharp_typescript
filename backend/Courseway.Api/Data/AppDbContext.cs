@@ -28,6 +28,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(u => u.FullName).HasMaxLength(120);
             e.Property(u => u.HashedPassword).HasMaxLength(255);
             e.Property(u => u.Role).HasMaxLength(20);
+            e.Property(u => u.IsEmailVerified).HasDefaultValue(true);
+            e.Property(u => u.EmailVerificationTokenHash).HasMaxLength(64);
+            e.Property(u => u.PasswordResetTokenHash).HasMaxLength(64);
+            e.HasIndex(u => u.EmailVerificationTokenHash).IsUnique();
+            e.HasIndex(u => u.PasswordResetTokenHash).IsUnique();
         });
 
         b.Entity<Course>(e =>

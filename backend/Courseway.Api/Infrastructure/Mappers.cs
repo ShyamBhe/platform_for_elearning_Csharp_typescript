@@ -5,7 +5,8 @@ namespace Courseway.Api.Infrastructure;
 
 public static class Mappers
 {
-    public static UserOut ToDto(this AppUser u) => new(u.Id, u.Email, u.FullName, u.Role, u.IsActive, u.CreatedAt);
+    public static UserOut ToDto(this AppUser u) =>
+        new(u.Id, u.Email, u.FullName, u.Role, u.IsActive, u.IsEmailVerified, u.CreatedAt);
 
     public static LessonOut ToDto(this Lesson l) =>
         new(l.Id, l.ModuleId, l.Title, l.Kind, l.VideoUrl, l.Body, l.ResourceUrl, l.Position);

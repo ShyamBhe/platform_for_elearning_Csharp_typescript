@@ -2,7 +2,13 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Courseway.Api.Infrastructure;
 
 namespace Courseway.Tests;
 
@@ -10,6 +16,7 @@ namespace Courseway.Tests;
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _dbFile = Path.Combine(Path.GetTempPath(), $"courseway-test-{Guid.NewGuid():N}.db");
+    public FakeEmailSender Emails { get; } = new();
 
     public ApiFactory()
     {
@@ -18,6 +25,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("SECRET_KEY", "test-secret-key-that-is-long-enough-0123456789");
         Environment.SetEnvironmentVariable("FIRST_ADMIN_EMAIL", "admin@test.dev");
         Environment.SetEnvironmentVariable("FIRST_ADMIN_PASSWORD", "AdminPass123");
+        Environment.SetEnvironmentVariable("AUTH_LOGIN_LIMIT_PER_MINUTE", "100");
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Emails);
+        });
     }
 
     protected override void Dispose(bool disposing)
@@ -25,6 +42,21 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (!disposing) return;
         try { File.Delete(_dbFile); } catch (IOException) { /* best effort */ }
+    }
+}
+
+public sealed record SentEmail(string Recipient, string Subject, string Body);
+
+public sealed class FakeEmailSender : IEmailSender
+{
+    private readonly ConcurrentQueue<SentEmail> _sent = new();
+    public bool IsConfigured => true;
+    public IReadOnlyCollection<SentEmail> Sent => _sent.ToArray();
+
+    public Task SendAsync(string recipient, string subject, string body)
+    {
+        _sent.Enqueue(new SentEmail(recipient, subject, body));
+        return Task.CompletedTask;
     }
 }
 

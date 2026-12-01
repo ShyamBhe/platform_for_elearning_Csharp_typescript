@@ -17,8 +17,16 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var (status, body) = await Call(HttpMethod.Post, "/api/auth/register",
             new { email, full_name = name, password = "Password123" });
-        Assert.Equal(HttpStatusCode.Created, status);
-        return body.Str("access_token");
+        Assert.Equal(HttpStatusCode.Accepted, status);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = "Password123" })).Status);
+
+        var mail = Assert.Single(factory.Emails.Sent, m => m.Recipient == email);
+        var link = mail.Body.Split('\n').First(line => line.Contains("verify-email?token=", StringComparison.Ordinal));
+        var token = Uri.UnescapeDataString(link[(link.IndexOf("token=", StringComparison.Ordinal) + 6)..]);
+        Assert.Equal(HttpStatusCode.OK,
+            (await Call(HttpMethod.Post, "/api/auth/verify-email", new { token })).Status);
+        return await LoginAsync(email, "Password123");
     }
 
     private async Task<string> LoginAsync(string email, string password)
@@ -143,6 +151,48 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var health = await Call(HttpMethod.Get, "/api/health");
         Assert.Equal("ok", health.Body.Str("status"));
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/health/ready")).Status);
+    }
+
+    [Fact]
+    public async Task Password_reset_uses_one_time_token_and_changes_password()
+    {
+        var email = NewEmail("reset");
+        await RegisterAsync(email);
+
+        var requested = await Call(HttpMethod.Post, "/api/auth/request-password-reset", new { email });
+        Assert.Equal(HttpStatusCode.Accepted, requested.Status);
+        var mail = Assert.Single(factory.Emails.Sent, m => m.Recipient == email && m.Subject.Contains("Reset"));
+        var link = mail.Body.Split('\n').First(line => line.Contains("reset-password?token=", StringComparison.Ordinal));
+        var token = Uri.UnescapeDataString(link[(link.IndexOf("token=", StringComparison.Ordinal) + 6)..]);
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await Call(HttpMethod.Post, "/api/auth/reset-password", new { token, password = "NewPassword456" })).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = "Password123" })).Status);
+        Assert.Equal(HttpStatusCode.OK,
+            (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = "NewPassword456" })).Status);
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await Call(HttpMethod.Post, "/api/auth/reset-password", new { token, password = "AnotherPassword789" })).Status);
+    }
+
+    [Fact]
+    public async Task User_can_export_and_delete_their_account()
+    {
+        var email = NewEmail("privacy");
+        var token = await RegisterAsync(email);
+
+        var export = await Call(HttpMethod.Get, "/api/account/me/export", token: token);
+        Assert.Equal(HttpStatusCode.OK, export.Status);
+        Assert.Equal(email, export.Body!["user"]!.Str("email"));
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await Call(HttpMethod.Delete, "/api/account/me", new { password = "wrong" }, token)).Status);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await Call(HttpMethod.Delete, "/api/account/me", new { password = "Password123" }, token)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await Call(HttpMethod.Get, "/api/auth/me", token: token)).Status);
     }
 
     [Fact]

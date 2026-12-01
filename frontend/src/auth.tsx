@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     accept(await api.post<TokenResponse>("/auth/login", { email, password }));
   }, []);
   const register = useCallback(async (email: string, full_name: string, password: string) => {
-    accept(await api.post<TokenResponse>("/auth/register", { email, full_name, password }));
+    await api.post("/auth/register", { email, full_name, password });
   }, []);
   const logout = useCallback(() => {
     tokenStore.clear();

@@ -18,6 +18,8 @@ export function Layout() {
             {user && <NavLink to="/my">My learning</NavLink>}
             {staff && <NavLink to="/teach">Teach</NavLink>}
             {user?.role === "admin" && <NavLink to="/admin">Admin</NavLink>}
+            <NavLink to="/privacy">Privacy</NavLink>
+            {user && <NavLink to="/account/privacy">My data</NavLink>}
           </nav>
           <div className="who">
             {user ? (

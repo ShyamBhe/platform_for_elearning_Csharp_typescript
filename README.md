@@ -104,12 +104,14 @@ The API uses snake_case JSON, such as `full_name` and `access_token`, so it matc
 
 | Area | Example routes | What they do |
 |---|---|---|
-| Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` | Create an account, sign in, and get the signed-in user's details |
+| Authentication | `POST /api/auth/register`, `POST /api/auth/verify-email`, `POST /api/auth/login`, `POST /api/auth/request-password-reset`, `POST /api/auth/reset-password` | Register, verify email, sign in, and reset a password |
 | Courses | `GET /api/courses`, `POST /api/courses`, `POST /api/courses/{id}/enroll` | Browse, create, and enroll in courses |
 | Course content | `/api/courses/{id}/modules`, `/api/modules/{id}`, `/api/lessons/{id}` | Manage modules and lessons |
 | Quizzes | `/api/quizzes/{id}`, `/api/quizzes/{id}/attempts` | Read quizzes, submit answers, and see results |
 | Progress | `/api/progress/me`, `/api/lessons/{id}/complete` | Read and update lesson completion |
+| Account privacy | `GET /api/account/me/export`, `DELETE /api/account/me` | Export personal learning data or delete an eligible account |
 | Administration | `/api/admin/stats`, `/api/admin/users` | View site statistics and manage users |
+| Health | `GET /api/health`, `GET /api/health/ready` | Check API liveness and API/database readiness |
 
 The interactive API reference is available at `/scalar` when the backend is running.
 
@@ -158,19 +160,21 @@ You do not need to create tables manually when using the local Docker setup. On 
 2. PostgreSQL reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` from `docker-compose.yml`. For an empty data directory, it creates the `lms` database and `lms` user with the configured password.
 3. Compose waits for PostgreSQL's health check (`pg_isready`) before starting the API.
 4. The API reads `DATABASE_URL` and connects to the Compose service named `db`.
-5. At startup, `DbInitializer` retries briefly in case PostgreSQL is still becoming available. It then uses Entity Framework Core's `EnsureCreatedAsync()` to create tables from the C# entity model in `Entities.cs` and relationships in `AppDbContext.cs`.
+5. At startup, `DbInitializer` retries briefly in case PostgreSQL is still becoming available. It applies the committed EF Core migrations, which create the schema on a new database.
 6. If no admin user exists, the API creates one using `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`.
 7. The optional `--seed-demo` command adds a sample instructor, course, lessons, and quiz. This is separate from schema creation.
 
 The PostgreSQL data directory is mounted to a named Docker volume called `pgdata`. The volume survives normal container stops, restarts, and image rebuilds. This is persistence, not a backup.
 
-The project currently uses EF Core's `EnsureCreated` approach and does not have migrations yet. `EnsureCreated` creates a new database schema from the current model, but it does not track incremental schema changes. Before evolving a production database, adopt EF Core migrations and plan how to baseline any existing database. Do not mix `EnsureCreated` and migrations on the same database.
+The project now uses EF Core migrations for PostgreSQL. SQLite in automated tests continues to use `EnsureCreated` because the committed migrations are PostgreSQL-specific. The current initial migration is `20261201162059_InitialCreate`.
+
+If you already have a PostgreSQL database created by the older `EnsureCreated` version, do not start the new API against it immediately: the initial migration would otherwise try to create tables that already exist. Back up the database, follow the legacy baseline procedure in [Database schema changes](#database-schema-changes), then deploy. New, empty databases need no manual schema setup.
 
 ## Sign-in and permissions
 
-1. A user registers or signs in using the authentication page.
-2. The backend verifies the password. Passwords are stored as BCrypt hashes, not as plain text.
-3. On success, the backend returns a signed JWT access token and user details.
+1. A user registers or enters existing credentials on the authentication page.
+2. Registration stores a BCrypt password hash and requires email verification; login checks the password hash and account status.
+3. After successful login, the backend returns a signed JWT access token and user details.
 4. The frontend stores the token in browser `localStorage`.
 5. Later API requests include the token as `Authorization: Bearer ...`.
 6. The API validates the token and checks the user's current active status and role for protected operations.
@@ -182,6 +186,10 @@ There are three roles:
 - **Admin:** can manage any course and use the admin screens.
 
 The first admin account is created during backend startup if no admin exists. Its email and password come from `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`.
+
+New self-registered accounts are not signed in immediately. They must verify their email using a link sent by SMTP before login succeeds. Verification links expire after 24 hours and password-reset links expire after 30 minutes; the database stores only hashes of these one-time tokens. Password-reset requests return the same general message whether or not an account exists.
+
+The login endpoint and email-action endpoints are limited per source IP per minute by default; `AUTH_LOGIN_LIMIT_PER_MINUTE` controls the limit (five by default). The local Docker setup sends verification and reset email to Mailpit at <http://localhost:8025>; Mailpit is a development mailbox and does not send real email. Production requires an SMTP provider.
 
 ## Get the project and run it locally
 
@@ -237,6 +245,7 @@ The first build downloads packages and may take a few minutes. Wait until the se
 
 - Website: <http://localhost:8080>
 - API documentation: <http://localhost:8000/scalar>
+- Local email inbox for verification/reset links: <http://localhost:8025>
 - API health check: <http://localhost:8000/api/health>
 
 The local Compose configuration creates an admin account:
@@ -248,7 +257,9 @@ These are development credentials only. Do not use them for a public deployment.
 
 ### 5. Add sample content and try the app
 
-The database and admin account are created automatically, but the sample course is optional. While the services are running, open a **second** terminal, go to the cloned repository folder, and run:
+The database and admin account are created automatically, but the sample course is optional. To verify a new account during local development, open the Mailpit inbox at <http://localhost:8025> and click the verification link. For password resets, use the same inbox.
+
+While the services are running, open a **second** terminal, go to the cloned repository folder, and run:
 
 ```bash
 docker compose exec backend dotnet Courseway.Api.dll --seed-demo
@@ -292,10 +303,10 @@ You can run the app directly on your computer for hot reload and debugging, but 
 - Node.js 20+ (npm is included with Node.js)
 - Docker, to run just the PostgreSQL database, or an equivalent local PostgreSQL 16 server
 
-Clone the repository as shown above. From the repository root, start the database container:
+Clone the repository as shown above. From the repository root, start the database and local SMTP test inbox:
 
 ```bash
-docker compose up db
+docker compose up db mailpit
 ```
 
 In a second terminal, start the API:
@@ -316,7 +327,7 @@ npm ci
 npm run dev
 ```
 
-`npm ci` installs the exact frontend dependencies recorded in `package-lock.json`. `npm run dev` starts the Vite development server. Open <http://localhost:5173>; Vite forwards `/api` requests to the API at port 8000.
+`npm ci` installs the exact frontend dependencies recorded in `package-lock.json`. `npm run dev` starts the Vite development server. Open <http://localhost:5173>; Vite forwards `/api` requests to the API at port 8000. Mailpit is available at <http://localhost:8025>.
 
 ### Common first-run problems
 
@@ -379,7 +390,12 @@ For local Docker use, `docker-compose.yml` provides the needed values automatica
 | `FIRST_ADMIN_PASSWORD` | Password for the initial admin account |
 | `ACCESS_TOKEN_MINUTES` | JWT lifetime in minutes; defaults to 480 (8 hours) |
 | `POSTGRES_PASSWORD` | Database password used by production Compose |
-| `DOMAIN` | Public hostname that Caddy serves in production |
+| `DOMAIN`, `PUBLIC_APP_URL` | Public hostname and base URL used in email links |
+| `SMTP_HOST`, `SMTP_PORT` | SMTP server address and port |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Optional SMTP credentials, if required by the provider |
+| `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` | Sender identity configured with the provider |
+| `SMTP_USE_TLS` | Enable SMTP TLS; defaults to true |
+| `AUTH_LOGIN_LIMIT_PER_MINUTE` | Login attempts allowed from one source IP per minute; defaults to 5 |
 
 Generate a strong JWT signing secret with:
 
@@ -388,6 +404,42 @@ openssl rand -hex 32
 ```
 
 Use unique, strong passwords and a private secret in a real deployment. The example credentials and secret configured in the local Compose file are intentionally for development, not production.
+
+## Monitoring and operations
+
+The API exposes `GET /api/health` for liveness (the process is responding) and `GET /api/health/ready` for readiness (the API can connect to PostgreSQL). The backend Docker health check queries the readiness endpoint.
+
+Useful operator commands, run on the server from the repository folder:
+
+```bash
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs --since=1h backend db caddy
+curl -fsS https://your-domain.example/api/health
+curl -fsS https://your-domain.example/api/health/ready
+```
+
+Docker health checks and application logs are a starting point, not a complete alerting system. Configure an external uptime monitor for the HTTPS health URL and alerting/log retention in the hosting provider before relying on the service for real users. Avoid placing passwords, JWTs, verification links, or reset links in operational logs.
+
+## Database backups
+
+A Docker volume protects data from ordinary container replacement, but it is not a backup. The repository includes:
+
+- `scripts/backup-postgres.sh` — creates a compressed PostgreSQL custom-format dump under `backups/` by default.
+- `scripts/restore-postgres.sh` — restores a dump after an explicit `RESTORE` confirmation. Restoration is destructive to matching database objects; test it against a separate database before relying on it.
+
+Take a manual backup from the project root:
+
+```bash
+bash scripts/backup-postgres.sh
+```
+
+For production, choose a protected backup location outside the repository, restrict access, encrypt backups at rest, and copy them off the VM. Set a retention policy and test restores regularly. For example, a daily 02:00 UTC cron entry can run the backup script:
+
+```cron
+0 2 * * * cd /home/azureuser/courseway && BACKUP_DIR=/var/backups/courseway bash scripts/backup-postgres.sh >> /var/log/courseway-backup.log 2>&1
+```
+
+Create `/var/backups/courseway` with restrictive permissions first and ensure the cron user can access Docker and the repository's `.env`. An external managed PostgreSQL service or backup provider may be preferable for production.
 
 ## Production deployment
 
@@ -408,12 +460,38 @@ GitHub Actions are configured in `.github/workflows/`:
 
 ## Database schema changes
 
-At present, the API creates the database tables from the EF Core model on first startup. This is convenient for a new project, but it does not provide a history of database changes. Before evolving a production database schema, adopt EF Core migrations and plan how to baseline any existing database. `EnsureCreated` and migrations should not be mixed on the same database.
+PostgreSQL schema changes are tracked using EF Core migrations. The API applies pending migrations at startup. When changing the model:
+
+1. Install the .NET 10 SDK and EF tool (`dotnet tool install --global dotnet-ef`).
+2. From `backend/Courseway.Api`, create a migration such as `dotnet ef migrations add AddCourseDescription`.
+3. Review the generated migration, especially any data-loss operations.
+4. Test it against a disposable database and take a production backup before deployment.
+5. Deploy the API; startup applies the pending migration.
+
+### One-time baseline for an existing pre-migrations database
+
+Only use this for a database created by the previous `EnsureCreated` version, where the application tables already exist and `__EFMigrationsHistory` does not. First create and verify a backup. Then stop the API during a maintenance window, run this script against the existing database, and deploy the migration-enabled version:
+
+```bash
+docker compose -f docker-compose.prod.yml stop backend
+docker compose -f docker-compose.prod.yml exec -T db psql -U lms -d lms < scripts/baseline-existing-db.sql
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+The script adds the new verification/reset columns and records the initial migration as already represented by the existing schema. Do not run it against a new/empty database or a database whose schema differs from the old application. Review and adapt it if the database was customized.
+
+## Privacy basics
+
+The `/privacy` page describes the application's account, learning, and instructor-content data at a high level. Signed-in users can visit **My data** to download a JSON export (including instructor-authored courses) or delete an eligible account. Account deletion removes related enrollments, lesson progress, and quiz attempts. Instructor accounts must contact an administrator to transfer or remove their courses first; an administrator cannot delete their own account.
+
+The page is an implementation starting point, not legal advice or a complete privacy compliance program. Before public launch, the operator must add a real privacy contact, define retention and backup-expiry periods, disclose the configured email/video providers, review applicable legal requirements, and establish a process for requests that cannot be handled by the self-service tools.
 
 ## Notes before production use
 
-- Set up and test database backups; a Docker volume is persistence, not a backup.
+- Configure and regularly test off-host database backups; a Docker volume is persistence, not a backup.
 - Use private production secrets and change all example passwords.
 - The frontend stores JWTs in `localStorage`; review the security implications before production use.
 - Sanitize user-generated rich text before rendering it as HTML.
-- The app does not currently include login rate limiting, email verification, password reset/change screens, or direct video uploads.
+- Email verification and password reset require a functioning SMTP provider in production.
+- Login rate limiting is in-process; add edge protection and consider a shared distributed limiter if the API is scaled to multiple instances.
+- Direct video uploads are not currently included.

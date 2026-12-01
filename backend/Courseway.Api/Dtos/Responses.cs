@@ -2,7 +2,7 @@ namespace Courseway.Api.Dtos;
 
 // JSON is written in snake_case (see Program.cs), so these match frontend/src/types.ts exactly.
 
-public record UserOut(int Id, string Email, string FullName, string Role, bool IsActive, DateTime CreatedAt);
+public record UserOut(int Id, string Email, string FullName, string Role, bool IsActive, bool IsEmailVerified, DateTime CreatedAt);
 
 public record TokenOut(string AccessToken, string TokenType, UserOut User);
 

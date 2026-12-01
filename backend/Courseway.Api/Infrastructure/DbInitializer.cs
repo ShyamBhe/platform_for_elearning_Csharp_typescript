@@ -13,13 +13,18 @@ public static class DbInitializer
         {
             try
             {
-                // Once you add EF migrations (dotnet ef migrations add InitialCreate) they are applied here.
-                // Until then the tables are created from the model, like the first version of the project did.
-                if (db.Database.GetMigrations().Any()) await db.Database.MigrateAsync();
+                if (db.Database.IsSqlite()) await db.Database.EnsureCreatedAsync();
+                else if (db.Database.GetMigrations().Any())
+                {
+                    if (await HasLegacySchemaWithoutMigrationHistoryAsync(db))
+                        throw new InvalidOperationException(
+                            "This database was created before EF migrations were enabled. Back it up and run scripts/baseline-existing-db.sql before starting this version.");
+                    await db.Database.MigrateAsync();
+                }
                 else await db.Database.EnsureCreatedAsync();
                 break;
             }
-            catch (Exception ex) when (attempt < 8)
+            catch (Exception ex) when (attempt < 8 && ex is not InvalidOperationException)
             {
                 logger.LogWarning("Database not ready (attempt {Attempt}): {Message}", attempt, ex.Message);
                 await Task.Delay(TimeSpan.FromSeconds(2));
@@ -34,8 +39,14 @@ public static class DbInitializer
                 FullName = "Administrator",
                 HashedPassword = Passwords.Hash(settings.FirstAdminPassword),
                 Role = "admin",
+                IsEmailVerified = true,
             });
             await db.SaveChangesAsync();
         }
     }
+
+    private static Task<bool> HasLegacySchemaWithoutMigrationHistoryAsync(AppDbContext db) =>
+        db.Database.SqlQueryRaw<bool>(
+            """SELECT to_regclass('public.users') IS NOT NULL AND to_regclass('public."__EFMigrationsHistory"') IS NULL AS "Value" """)
+            .SingleAsync();
 }

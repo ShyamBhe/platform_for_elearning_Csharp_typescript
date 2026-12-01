@@ -16,6 +16,27 @@ public class LoginRequest
     [Required] public string Password { get; set; } = "";
 }
 
+public class EmailTokenRequest
+{
+    [Required] public string Token { get; set; } = "";
+}
+
+public class EmailAddressRequest
+{
+    [Required, EmailAddress] public string Email { get; set; } = "";
+}
+
+public class PasswordResetRequest
+{
+    [Required] public string Token { get; set; } = "";
+    [Required, StringLength(64, MinimumLength = 8)] public string Password { get; set; } = "";
+}
+
+public class DeleteAccountRequest
+{
+    [Required] public string Password { get; set; } = "";
+}
+
 public class UserAdminUpdateRequest
 {
     [RegularExpression("^(student|instructor|admin)$")] public string? Role { get; set; }

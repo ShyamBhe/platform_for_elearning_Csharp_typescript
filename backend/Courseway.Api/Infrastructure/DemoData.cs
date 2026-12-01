@@ -21,6 +21,7 @@ public static class DemoData
             FullName = "Ines Instructor",
             HashedPassword = Passwords.Hash("Instructor123!"),
             Role = "instructor",
+            IsEmailVerified = true,
         };
 
         var course = new Course

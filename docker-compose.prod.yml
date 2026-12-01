@@ -23,8 +23,22 @@ services:
       CORS_ORIGINS: https://${DOMAIN:-localhost}
       FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-admin@example.com}
       FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:?set FIRST_ADMIN_PASSWORD in .env}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://${DOMAIN:-localhost}}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?set SMTP_FROM_EMAIL in .env}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Courseway}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      AUTH_LOGIN_LIMIT_PER_MINUTE: ${AUTH_LOGIN_LIMIT_PER_MINUTE:-5}
     depends_on:
       db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   frontend:
     build: ./frontend

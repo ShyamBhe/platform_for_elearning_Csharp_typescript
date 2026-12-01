@@ -8,6 +8,11 @@ public class AppUser
     public string HashedPassword { get; set; } = "";
     public string Role { get; set; } = "student"; // student | instructor | admin
     public bool IsActive { get; set; } = true;
+    public bool IsEmailVerified { get; set; }
+    public string? EmailVerificationTokenHash { get; set; }
+    public DateTime? EmailVerificationExpiresAt { get; set; }
+    public string? PasswordResetTokenHash { get; set; }
+    public DateTime? PasswordResetExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

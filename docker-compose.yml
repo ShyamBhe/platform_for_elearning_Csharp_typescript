@@ -21,9 +21,26 @@ services:
       CORS_ORIGINS: http://localhost:8080,http://localhost:5173
       FIRST_ADMIN_EMAIL: admin@example.com
       FIRST_ADMIN_PASSWORD: ChangeMe123!
+      PUBLIC_APP_URL: http://localhost:8080
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM_EMAIL: noreply@courseway.local
+      SMTP_FROM_NAME: Courseway Local
+      SMTP_USE_TLS: "false"
+      AUTH_LOGIN_LIMIT_PER_MINUTE: 5
     ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["1025:1025", "8025:8025"]
 
   frontend:
     build: ./frontend

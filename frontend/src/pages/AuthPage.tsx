@@ -18,9 +18,13 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
     setBusy(true);
     setError(null);
     try {
-      if (isLogin) await login(email, password);
-      else await register(email, name, password);
-      navigate("/");
+      if (isLogin) {
+        await login(email, password);
+        navigate("/");
+      } else {
+        await register(email, name, password);
+        navigate(`/check-email?email=${encodeURIComponent(email)}`);
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -57,6 +61,8 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
       <p className="muted small">
         {isLogin ? <>New here? <Link to="/register">Create an account</Link></> : <>Already registered? <Link to="/login">Sign in</Link></>}
       </p>
+      {isLogin && <p className="muted small"><Link to="/forgot-password">Forgot your password?</Link></p>}
+      {isLogin && <p className="muted small"><Link to={`/check-email?email=${encodeURIComponent(email)}`}>Need a verification email?</Link></p>}
     </form>
   );
 }
