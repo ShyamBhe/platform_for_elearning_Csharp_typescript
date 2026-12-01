@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Courseway.Api": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:8000",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}
