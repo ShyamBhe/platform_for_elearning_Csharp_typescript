@@ -1,137 +1,419 @@
-# Courseway: a learning management system
+# Courseway
 
-React + TypeScript frontend, **C# / ASP.NET Core (.NET 10) backend**, PostgreSQL, Docker, deployed to a Linux VM on Microsoft Azure, with GitHub for version control and CI/CD.
+Courseway is a learning management system (LMS). Students can find courses, enroll, view lessons, take quizzes, and track their progress. Instructors can create courses and their content. Administrators can manage users and view site statistics.
 
-| # | Requirement | Where it lives |
+This README is written for people who are new to the project and to the tools it uses. It explains what the main parts do, how a request travels through the system, and how to run the app.
+
+## What this project uses
+
+| Part | Technology | In plain language |
 |---|---|---|
-| 1 | Student registration and login | `Controllers/AuthController.cs`, `frontend/src/pages/AuthPage.tsx` (JWT, bcrypt) |
-| 2 | Course listing and management | `CoursesController.cs`, `Catalog.tsx`, `Teach.tsx`, `CourseEditor.tsx` |
-| 3 | Course content creation | `ContentController.cs` (modules and lessons), lesson editor in `CourseEditor.tsx` |
-| 4 | Video and learning material pages | `Learn.tsx` (YouTube, Vimeo or .mp4 player, reading text, material link) |
-| 5 | Quizzes and assessments | `QuizzesController.cs`, `QuizBuilder.tsx`, `QuizPage.tsx` (server-side grading) |
-| 6 | Student progress tracking | `ProgressController.cs`, `MyLearning.tsx`, outline ticks in `Learn.tsx` |
-| 7 | Admin dashboard | `AdminController.cs`, `Admin.tsx` |
-| 8 | Azure deployment | `docker-compose.prod.yml`, `infra/`, `.github/workflows/` |
+| Frontend | React, TypeScript, Vite | The website shown in your browser |
+| Backend | C#, ASP.NET Core (.NET 10) | The web API that applies application rules and returns data |
+| Database | PostgreSQL 16 | Persistent storage for users, courses, lessons, quizzes, and progress |
+| Data access | Entity Framework Core | Lets backend code work with database records through C# objects |
+| Local and production runtime | Docker Compose | Starts and connects the app's separate services |
+| Production web entry point | Caddy and nginx | Caddy provides HTTPS; nginx serves the site and forwards API requests |
+| Hosting and automation | Azure VM and GitHub Actions | Runs the production containers and tests/deploys changes |
 
-## Project layout
+## How the application fits together
 
+```text
+Your browser
+    │
+    ├── requests website pages ──> nginx serves the React website
+    │
+    └── requests /api/... ───────> ASP.NET Core API
+                                        │
+                                        └── Entity Framework Core ──> PostgreSQL
 ```
+
+In production, Caddy sits in front of nginx and provides HTTPS:
+
+```text
+Browser ──HTTPS──> Caddy ──> nginx ──> ASP.NET Core API ──> PostgreSQL
+                            └─ serves the React website
+```
+
+For example, when a student opens the course catalog:
+
+1. The browser loads the React app.
+2. The React page requests `GET /api/courses`.
+3. ASP.NET Core routes the request to `CoursesController`.
+4. The controller asks Entity Framework Core to find published courses in PostgreSQL.
+5. The API returns JSON, and React displays the courses.
+
+## Project map
+
+```text
 backend/
-  Courseway.Api/          ASP.NET Core Web API
-    Controllers/          one controller per feature area
-    Domain/Entities.cs    the 10 database tables as C# classes
-    Data/AppDbContext.cs  Entity Framework Core model (PostgreSQL)
-    Dtos/                 request and response shapes (JSON is snake_case)
-    Infrastructure/       settings, JWT, password hashing, startup, demo data
-  Courseway.Tests/        xUnit end-to-end tests (in-memory host, throw-away SQLite)
-  Dockerfile
-frontend/                 React + TypeScript (Vite)
-infra/                    Azure scripts and the Caddy config
+  Courseway.Api/
+    Controllers/       API endpoints grouped by feature
+    Data/              Entity Framework Core database context
+    Domain/            C# classes representing database records
+    Dtos/              Request and response data shapes
+    Infrastructure/    Settings, password/JWT helpers, startup and demo data
+  Courseway.Tests/     Automated API tests
+  Dockerfile           Instructions for building the API container
+
+frontend/
+  src/
+    pages/             Website pages, such as Catalog, Learn, and Admin
+    App.tsx             Browser routes and page-level access rules
+    api.ts              Shared helper for calling the backend
+    auth.tsx            Current sign-in state and login/register actions
+    components.tsx      Shared UI, layout and protected-route components
+    types.ts            TypeScript shapes for API data
+  Dockerfile           Builds the website and packages it with nginx
+  nginx.conf           Serves the website and forwards /api requests
+
+infra/
+  Caddyfile             Production HTTPS/reverse-proxy configuration
+  azure/                Azure VM provisioning files
+
+docker-compose.yml      Local development stack
+docker-compose.prod.yml Production stack for the Azure VM
+.github/workflows/      GitHub Actions for CI and deployment
 ```
 
-## Roles
+## Backend
 
-- **student**: every self-registered account. Browses, enrolls, learns, takes quizzes.
-- **instructor**: creates and edits their own courses, lessons and quizzes.
-- **admin**: everything an instructor can do on any course, plus the admin dashboard. The first admin is created at startup from `FIRST_ADMIN_EMAIL` / `FIRST_ADMIN_PASSWORD`, only if the database has no admin yet.
+The backend is an ASP.NET Core Web API. An API is a program that accepts requests over HTTP and sends back data, usually as JSON.
 
-## Run it locally
+The request-handling flow is:
 
-Needs Docker.
+1. **`Program.cs` starts the app.** It configures controllers, JSON naming, database access, authentication, CORS, and API documentation.
+2. **Routing selects a controller action.** For example, `POST /api/auth/login` is handled by the `Login` action in `AuthController`.
+3. **The controller applies the rules.** It checks request data, permissions, and any relevant account or course state.
+4. **`AppDbContext` reads or saves records.** Entity Framework Core translates the C# data operations into database operations.
+5. **A DTO shapes the response.** DTO means “Data Transfer Object”: a defined shape for data sent into or out of the API.
+6. **The API returns a status and JSON.** The frontend uses that response to update the page.
+
+Useful backend files:
+
+- `backend/Courseway.Api/Program.cs` — application setup and middleware
+- `backend/Courseway.Api/Controllers/` — API endpoints and feature rules
+- `backend/Courseway.Api/Data/AppDbContext.cs` — database sets and relationships
+- `backend/Courseway.Api/Domain/Entities.cs` — database entity classes
+- `backend/Courseway.Api/Dtos/Requests.cs` and `Responses.cs` — API data contracts
+- `backend/Courseway.Api/Infrastructure/Security.cs` — BCrypt password hashing and JWT creation
+
+The API uses snake_case JSON, such as `full_name` and `access_token`, so it matches the frontend's TypeScript types.
+
+### Main API areas
+
+| Area | Example routes | What they do |
+|---|---|---|
+| Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` | Create an account, sign in, and get the signed-in user's details |
+| Courses | `GET /api/courses`, `POST /api/courses`, `POST /api/courses/{id}/enroll` | Browse, create, and enroll in courses |
+| Course content | `/api/courses/{id}/modules`, `/api/modules/{id}`, `/api/lessons/{id}` | Manage modules and lessons |
+| Quizzes | `/api/quizzes/{id}`, `/api/quizzes/{id}/attempts` | Read quizzes, submit answers, and see results |
+| Progress | `/api/progress/me`, `/api/lessons/{id}/complete` | Read and update lesson completion |
+| Administration | `/api/admin/stats`, `/api/admin/users` | View site statistics and manage users |
+
+The interactive API reference is available at `/scalar` when the backend is running.
+
+## Frontend
+
+The frontend is a single-page application (SPA): the browser loads the app once, and React changes the visible page as the user navigates.
+
+- `frontend/src/App.tsx` maps browser paths to pages.
+- `frontend/src/pages/` contains the main screens.
+- `frontend/src/api.ts` sends HTTP requests to the backend and attaches the JWT when one is saved.
+- `frontend/src/auth.tsx` stores the current user state and provides login, registration, and logout actions.
+- `frontend/src/components.tsx` contains shared pieces such as the page layout and route guards.
+
+The frontend has route guards for convenience, but the backend also checks permissions. The backend checks are important because a user can make API requests without using the website.
+
+## Database structure
+
+The database contains ten main entity types. EF Core configuration is in `backend/Courseway.Api/Data/AppDbContext.cs`; the C# entity classes are in `backend/Courseway.Api/Domain/Entities.cs`.
+
+| Entity/table | Stores |
+|---|---|
+| `users` | Email, name, password hash, role, and active status |
+| `courses` | Course details, publication state, and instructor |
+| `modules` | Ordered sections within courses |
+| `lessons` | Reading or video content within modules |
+| `enrollments` | Which users have enrolled in which courses |
+| `lesson_progress` | Which lessons a user has completed |
+| `quizzes` | Quiz title and pass mark for a course |
+| `questions` | Questions belonging to a quiz |
+| `choices` | Answer choices belonging to a question |
+| `quiz_attempts` | A user's score and pass result for a quiz attempt |
+
+In simple terms, a course contains modules, a module contains lessons, and a course may also contain quizzes. Enrollments connect users to courses. Progress and attempts record what a user has completed.
+
+### Why PostgreSQL?
+
+The project stores connected, structured records: users own courses, courses contain modules and quizzes, and quiz attempts and lesson progress belong to users. PostgreSQL is a relational database, so it fits this kind of data well. It supports relationships, foreign keys, unique constraints, and transactions that help keep related records consistent. It is also open source, widely used, and has a well-supported Entity Framework Core provider (`Npgsql`).
+
+PostgreSQL is the database selected by this project; it is not the only database that could store LMS data. The normal local and production app configuration uses PostgreSQL. The automated API tests use temporary SQLite databases for convenience; SQLite is not a replacement for the app's PostgreSQL database.
+
+### How the database is created
+
+You do not need to create tables manually when using the local Docker setup. On the first run:
+
+1. Docker Compose starts the `db` service using the PostgreSQL 16 image.
+2. PostgreSQL reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` from `docker-compose.yml`. For an empty data directory, it creates the `lms` database and `lms` user with the configured password.
+3. Compose waits for PostgreSQL's health check (`pg_isready`) before starting the API.
+4. The API reads `DATABASE_URL` and connects to the Compose service named `db`.
+5. At startup, `DbInitializer` retries briefly in case PostgreSQL is still becoming available. It then uses Entity Framework Core's `EnsureCreatedAsync()` to create tables from the C# entity model in `Entities.cs` and relationships in `AppDbContext.cs`.
+6. If no admin user exists, the API creates one using `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`.
+7. The optional `--seed-demo` command adds a sample instructor, course, lessons, and quiz. This is separate from schema creation.
+
+The PostgreSQL data directory is mounted to a named Docker volume called `pgdata`. The volume survives normal container stops, restarts, and image rebuilds. This is persistence, not a backup.
+
+The project currently uses EF Core's `EnsureCreated` approach and does not have migrations yet. `EnsureCreated` creates a new database schema from the current model, but it does not track incremental schema changes. Before evolving a production database, adopt EF Core migrations and plan how to baseline any existing database. Do not mix `EnsureCreated` and migrations on the same database.
+
+## Sign-in and permissions
+
+1. A user registers or signs in using the authentication page.
+2. The backend verifies the password. Passwords are stored as BCrypt hashes, not as plain text.
+3. On success, the backend returns a signed JWT access token and user details.
+4. The frontend stores the token in browser `localStorage`.
+5. Later API requests include the token as `Authorization: Bearer ...`.
+6. The API validates the token and checks the user's current active status and role for protected operations.
+
+There are three roles:
+
+- **Student:** self-registration creates a student account. Students browse, enroll, learn, and take quizzes.
+- **Instructor:** creates and manages their own courses and content.
+- **Admin:** can manage any course and use the admin screens.
+
+The first admin account is created during backend startup if no admin exists. Its email and password come from `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`.
+
+## Get the project and run it locally
+
+The quickest beginner-friendly way is Docker Compose. With this method, you do not need to install PostgreSQL, .NET, or Node.js just to run the whole app: Docker runs each part in its own container.
+
+### 1. Install the prerequisites
+
+Install:
+
+- **Git**, to download the project.
+- **Docker Desktop** on Windows or macOS, or Docker Engine plus the Docker Compose plugin on Linux. Start Docker before running the commands below.
+- A terminal: Terminal on macOS/Linux, or PowerShell/Windows Terminal on Windows.
+
+Check that Git and Docker are available:
 
 ```bash
-docker compose down -v        # only if you ran the old Python version: its database layout differs
+git --version
+docker --version
+docker compose version
+```
+
+Docker Desktop includes Docker Compose. If a command says it cannot connect to Docker, open Docker Desktop and wait for it to finish starting.
+
+### 2. Clone the repository
+
+In a terminal, move to a folder where you want the source code, then clone and enter the repository:
+
+```bash
+git clone https://github.com/ShyamBhe/platform_for_elearning_Csharp_typescript.git
+cd platform_for_elearning_Csharp_typescript
+```
+
+If you are using a private fork, replace the URL with your own repository URL. Run Compose commands from the folder containing `docker-compose.yml`.
+
+### 3. Build and start the application
+
+From the repository root, run:
+
+```bash
 docker compose up --build
 ```
 
-- App: http://localhost:8080
-- API docs (Scalar): http://localhost:8000/scalar
-- Admin login: `admin@example.com` / `ChangeMe123!`
+What this command does:
 
-Optional demo course and instructor (`instructor@example.com` / `Instructor123!`):
+- `docker compose` reads `docker-compose.yml` and starts the services it describes.
+- `--build` builds the backend and frontend images from their Dockerfiles (and downloads the PostgreSQL image if needed).
+- Compose creates a private network so the services can reach each other by service name, such as the API connecting to `db`.
+- Compose starts PostgreSQL, waits for its health check, and then starts the API and frontend.
+
+The first build downloads packages and may take a few minutes. Wait until the services have started without errors. Keep this terminal open while using the app; pressing **Ctrl+C** stops the foreground stack.
+
+### 4. Open the project in your browser
+
+- Website: <http://localhost:8080>
+- API documentation: <http://localhost:8000/scalar>
+- API health check: <http://localhost:8000/api/health>
+
+The local Compose configuration creates an admin account:
+
+- Email: `admin@example.com`
+- Password: `ChangeMe123!`
+
+These are development credentials only. Do not use them for a public deployment.
+
+### 5. Add sample content and try the app
+
+The database and admin account are created automatically, but the sample course is optional. While the services are running, open a **second** terminal, go to the cloned repository folder, and run:
 
 ```bash
 docker compose exec backend dotnet Courseway.Api.dll --seed-demo
 ```
 
-### Without Docker (hot reload)
+This adds a sample Python course, instructor, lessons, and quiz if the demo instructor is not already present. The demo instructor account is:
 
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Node 20+.
+- Email: `instructor@example.com`
+- Password: `Instructor123!`
+
+Refresh <http://localhost:8080> to see the sample course. You can register a student account, enroll in the course, open lessons, mark lessons complete, and take the quiz. You can also sign in as the instructor to explore course creation and editing.
+
+### 6. Stop, restart, or remove the app
+
+Press **Ctrl+C** in the terminal running Compose to stop the foreground services. Or, from the repository root in another terminal, run:
 
 ```bash
-docker compose up db                      # terminal 1: database
-cd backend/Courseway.Api && dotnet watch  # terminal 2: API on http://localhost:8000 (Development settings)
-cd frontend && npm install && npm run dev # terminal 3: UI on http://localhost:5173
+docker compose down
 ```
 
-### Tests
+This stops and removes the containers and network but preserves the `pgdata` database volume. Restart later with:
 
 ```bash
-dotnet test backend/Courseway.Tests   # API tests, no PostgreSQL needed
-cd frontend && npm run build          # type-checks and builds
+docker compose up
 ```
+
+To rebuild after changing application source:
+
+```bash
+docker compose up --build
+```
+
+**Warning:** `docker compose down -v` also deletes named volumes, including `pgdata`, and therefore erases the local database and its users/courses. Only use it when you intentionally want to start with a completely empty database.
+
+### Install requirements for development without Docker
+
+You can run the app directly on your computer for hot reload and debugging, but then you need to install each runtime yourself:
+
+- Git
+- .NET 10 SDK
+- Node.js 20+ (npm is included with Node.js)
+- Docker, to run just the PostgreSQL database, or an equivalent local PostgreSQL 16 server
+
+Clone the repository as shown above. From the repository root, start the database container:
+
+```bash
+docker compose up db
+```
+
+In a second terminal, start the API:
+
+```bash
+cd backend/Courseway.Api
+dotnet restore
+dotnet watch
+```
+
+`dotnet restore` downloads the .NET package dependencies listed in the project file. `dotnet watch` builds and runs the API, watching for code changes. The API listens at `http://localhost:8000`.
+
+In a third terminal, install frontend packages and start Vite:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+`npm ci` installs the exact frontend dependencies recorded in `package-lock.json`. `npm run dev` starts the Vite development server. Open <http://localhost:5173>; Vite forwards `/api` requests to the API at port 8000.
+
+### Common first-run problems
+
+- **Port already in use:** another program may already use port 8080, 8000, or 5432. Stop that program or adjust the published ports in `docker-compose.yml`.
+- **Docker daemon unavailable:** open Docker Desktop and wait until it reports that Docker is running.
+- **No sample course appears:** run the `--seed-demo` command above, then refresh the page.
+- **Database connection error:** check that `db` is healthy with `docker compose ps` and inspect logs with `docker compose logs db backend`.
+- **Need to start over:** `docker compose down -v` resets the database, but permanently deletes its local data.
+
+## Why Docker is used in this project
+
+Docker packages and runs software in containers. Docker Compose describes how multiple containers work together.
+
+| Service | Docker's role |
+|---|---|
+| `db` | Runs PostgreSQL 16 with a persistent `pgdata` volume |
+| `backend` | Builds the C# API with the .NET SDK, then runs it in a smaller ASP.NET runtime image |
+| `frontend` | Builds the React/TypeScript app with Node, then serves the finished static files with nginx |
+| `caddy` (production only) | Provides the public HTTPS entry point and forwards traffic to the frontend |
+
+Docker is useful here because it:
+
+- starts the database, API, and website together with one Compose command;
+- avoids requiring matching PostgreSQL, .NET, and Node installations for the all-in-one local run;
+- gives the API a stable database hostname (`db`) on the Compose network;
+- separates services and their dependencies;
+- makes the local setup similar to the containerized production deployment;
+- provides a named database volume so data is not stored only in a disposable container.
+
+Docker does not replace the application source code, Git, or the database itself. It runs the software and connects the services. PostgreSQL still stores the actual records, and the `pgdata` volume preserves them when the database container is replaced.
+
+## Run the tests and build
+
+The backend tests use a temporary SQLite database, so they do not need the PostgreSQL container. From the repository root:
+
+```bash
+dotnet test backend/Courseway.Tests
+```
+
+Build and type-check the frontend:
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+The frontend build runs the TypeScript compiler before creating the production website files.
 
 ## Configuration
 
-The API reads the same environment variables the Compose files set:
+For local Docker use, `docker-compose.yml` provides the needed values automatically. For production, copy `.env.example` to `.env` on the server and replace the example values. Do not commit `.env` or share its secrets.
 
-| Variable | Meaning |
+| Setting | Purpose |
 |---|---|
-| `DATABASE_URL` | `postgresql+psycopg://user:pass@host:5432/db`, a plain Npgsql string (`Host=...;`), and `?sslmode=require` is understood (for Azure Database for PostgreSQL) |
-| `SECRET_KEY` | JWT signing key, **at least 32 characters** (`openssl rand -hex 32`) |
-| `CORS_ORIGINS` | comma-separated list of allowed browser origins |
-| `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD` | the admin created on first start |
-| `ACCESS_TOKEN_MINUTES` | token lifetime, default 480 |
+| `DATABASE_URL` | How the API connects to PostgreSQL |
+| `SECRET_KEY` | Secret used to sign JWTs; at least 32 characters |
+| `CORS_ORIGINS` | Browser origins allowed to call the API |
+| `FIRST_ADMIN_EMAIL` | Email for the initial admin account |
+| `FIRST_ADMIN_PASSWORD` | Password for the initial admin account |
+| `ACCESS_TOKEN_MINUTES` | JWT lifetime in minutes; defaults to 480 (8 hours) |
+| `POSTGRES_PASSWORD` | Database password used by production Compose |
+| `DOMAIN` | Public hostname that Caddy serves in production |
 
-## Database migrations
-
-Tables are created from the model on first start. To switch to proper EF Core migrations:
-
-```bash
-dotnet tool install --global dotnet-ef
-cd backend/Courseway.Api
-dotnet ef migrations add InitialCreate
-```
-
-From then on the API applies pending migrations at startup. Start from an empty database when you adopt migrations (or baseline an existing one), because `EnsureCreated` and migrations do not mix.
-
-## Architecture
-
-```
-Browser ──HTTPS──> Caddy (80/443, automatic Let's Encrypt certificate)
-                     └─> nginx (serves the React build, proxies /api/*)
-                            └─> ASP.NET Core (Kestrel, :8000)
-                                   └─> PostgreSQL 16 (volume on the VM)
-```
-
-Only Caddy is published to the internet. The database and API are reachable only on the Docker network.
-
-## Deploy to Azure
-
-See `infra/azure/` and the steps below. Nothing in the deployment depends on the backend language.
-
-1. **Push to GitHub.** CI (`ci.yml`) runs `dotnet test`, the frontend build and both Docker builds.
-2. **Create the VM**, ideally one of the free-tier sizes (`Standard_B2ats_v2` or `Standard_B2pts_v2`). Those have 1 GB of RAM, so add a swap file (see below). `infra/azure/provision.sh` can create it from the CLI.
-3. **First deploy on the VM:**
-   ```bash
-   git clone https://github.com/<you>/<repo>.git ~/courseway && cd ~/courseway
-   cp .env.example .env && nano .env     # POSTGRES_PASSWORD, SECRET_KEY, admin password, DOMAIN
-   docker compose -f docker-compose.prod.yml up -d --build
-   ```
-4. **Automatic deploys:** add the secrets `AZURE_VM_HOST`, `AZURE_VM_USER`, `AZURE_VM_SSH_KEY`; every push to `main` that passes CI then redeploys (`deploy.yml`).
-
-Swap file for a 1 GB VM:
+Generate a strong JWT signing secret with:
 
 ```bash
-sudo fallocate -l 3G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+openssl rand -hex 32
 ```
 
-## Before you call it production
+Use unique, strong passwords and a private secret in a real deployment. The example credentials and secret configured in the local Compose file are intentionally for development, not production.
 
-- **Backups.** The database lives in a Docker volume. Schedule `pg_dump`, or use Azure Database for PostgreSQL.
-- **Migrations.** Adopt EF Core migrations (above) before your first schema change.
-- **SSH.** Restrict port 22 to your own IP in the VM's network security group.
-- **Secrets.** `.env` stays on the VM and out of git.
-- **Tokens.** The JWT is kept in `localStorage` for simplicity. Sanitize any user-generated rich text, or move to httpOnly cookies.
-- **Not included:** rate limiting on login, email verification, password reset and change-password screens, uploading your own video files.
+## Production deployment
+
+Local development uses `docker-compose.yml`. Production uses `docker-compose.prod.yml`. On the production Docker network, Caddy is the only service with public ports (80 and 443); it forwards browser traffic to nginx, nginx serves the React website and proxies `/api` requests to ASP.NET Core, and the API connects to PostgreSQL. The API and database are not directly exposed in the production Compose configuration.
+
+The deployment files in `infra/azure/` help create an Azure Linux VM and install Docker. The production deployment steps are:
+
+1. Create an Azure VM and configure its network/firewall.
+2. Clone the repository on the VM.
+3. Create and fill in a private `.env` file.
+4. Start the production stack with `docker compose -f docker-compose.prod.yml up -d --build`.
+5. Point the `DOMAIN` at the VM so Caddy can serve the site with HTTPS.
+
+GitHub Actions are configured in `.github/workflows/`:
+
+- `ci.yml` runs backend tests, builds the frontend, and builds both application Docker images.
+- `deploy.yml` can redeploy to the Azure VM after CI succeeds on `main`. It requires the `AZURE_VM_HOST`, `AZURE_VM_USER`, and `AZURE_VM_SSH_KEY` GitHub secrets and the repository already cloned at `~/courseway` on the VM.
+
+## Database schema changes
+
+At present, the API creates the database tables from the EF Core model on first startup. This is convenient for a new project, but it does not provide a history of database changes. Before evolving a production database schema, adopt EF Core migrations and plan how to baseline any existing database. `EnsureCreated` and migrations should not be mixed on the same database.
+
+## Notes before production use
+
+- Set up and test database backups; a Docker volume is persistence, not a backup.
+- Use private production secrets and change all example passwords.
+- The frontend stores JWTs in `localStorage`; review the security implications before production use.
+- Sanitize user-generated rich text before rendering it as HTML.
+- The app does not currently include login rate limiting, email verification, password reset/change screens, or direct video uploads.
