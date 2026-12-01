@@ -189,7 +189,7 @@ The first admin account is created during backend startup if no admin exists. It
 
 New self-registered accounts are not signed in immediately. They must verify their email using a link sent by SMTP before login succeeds. Verification links expire after 24 hours and password-reset links expire after 30 minutes; the database stores only hashes of these one-time tokens. Password-reset requests return the same general message whether or not an account exists.
 
-The login endpoint and email-action endpoints are limited per source IP per minute by default; `AUTH_LOGIN_LIMIT_PER_MINUTE` controls the limit (five by default). The local Docker setup sends verification and reset email to Mailpit at <http://localhost:8025>; Mailpit is a development mailbox and does not send real email. Production requires an SMTP provider.
+The login endpoint and email-action endpoints are limited per source IP per minute by default; `AUTH_LOGIN_LIMIT_PER_MINUTE` controls the limit (five by default). By default, local Docker sends verification and reset messages to Mailpit at <http://localhost:8025>; Mailpit does not send real email. You can optionally configure local Gmail SMTP by following the instructions below. Production also requires a real SMTP provider.
 
 ## Get the project and run it locally
 
@@ -272,6 +272,30 @@ This adds a sample Python course, instructor, lessons, and quiz if the demo inst
 
 Refresh <http://localhost:8080> to see the sample course. You can register a student account, enroll in the course, open lessons, mark lessons complete, and take the quiz. You can also sign in as the instructor to explore course creation and editing.
 
+### Optional: send local app emails to Gmail
+
+You normally do not need this to test the application: Mailpit displays email locally without delivering it. If you specifically want verification/reset messages delivered to a real Gmail inbox, configure Gmail SMTP:
+
+1. Enable **2-Step Verification** on the Google account that will send the messages.
+2. Create an **App Password** in that Google account's security settings. Use an app password, not your normal Google password. Google may not offer App Passwords for some managed, restricted, or security-key-only accounts.
+3. From the repository root, copy `.env.local.example` to `.env` if you do not already have a `.env` file:
+
+   ```bash
+   cp .env.local.example .env
+   ```
+
+   If `.env` already exists, do not overwrite it; instead copy the SMTP and `PUBLIC_APP_URL` entries from `.env.local.example` into it.
+4. Edit `.env` and set `SMTP_USERNAME` and `SMTP_FROM_EMAIL` to your full Gmail address. Set `SMTP_PASSWORD` to the Google App Password (remove spaces if Google displays them grouped). Never share or commit this password. `.env` is ignored by Git.
+5. Restart the backend so Compose passes the new environment settings into the container:
+
+   ```bash
+   docker compose up -d --force-recreate backend
+   ```
+
+6. Register using an email address you can access. The verification link should arrive at that recipient's inbox, subject to Gmail/provider delivery filtering.
+
+With Gmail settings active, verification messages are sent to the recipient's real email inbox rather than appearing in Mailpit. The Mailpit service remains available but will not receive messages sent through Gmail. To return to Mailpit, remove the SMTP overrides from `.env` and recreate the backend. Compose defaults are SMTP host `mailpit`, port `1025`, and TLS disabled.
+
 ### 6. Stop, restart, or remove the app
 
 Press **Ctrl+C** in the terminal running Compose to stop the foreground services. Or, from the repository root in another terminal, run:
@@ -327,7 +351,7 @@ npm ci
 npm run dev
 ```
 
-`npm ci` installs the exact frontend dependencies recorded in `package-lock.json`. `npm run dev` starts the Vite development server. Open <http://localhost:5173>; Vite forwards `/api` requests to the API at port 8000. Mailpit is available at <http://localhost:8025>.
+`npm ci` installs the exact frontend dependencies recorded in `package-lock.json`. `npm run dev` starts the Vite development server. Open <http://localhost:5173>; Vite forwards `/api` requests to the API at port 8000. Mailpit is available at <http://localhost:8025> when using its default local SMTP settings.
 
 ### Common first-run problems
 
@@ -379,7 +403,7 @@ The frontend build runs the TypeScript compiler before creating the production w
 
 ## Configuration
 
-For local Docker use, `docker-compose.yml` provides the needed values automatically. For production, copy `.env.example` to `.env` on the server and replace the example values. Do not commit `.env` or share its secrets.
+For local Docker use, `docker-compose.yml` provides defaults automatically; its SMTP defaults point to Mailpit. To override local SMTP values, put them in the ignored `.env` file. `.env.local.example` is a Gmail-specific local template. For production, copy `.env.example` to `.env` on the server and replace the example values. Do not commit `.env` or share its secrets.
 
 | Setting | Purpose |
 |---|---|
