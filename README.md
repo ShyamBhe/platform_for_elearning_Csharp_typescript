@@ -197,3 +197,51 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 - **Secrets.** `.env` stays on the VM and out of git.
 - **Tokens.** The JWT is kept in `localStorage` for simplicity. Move to httpOnly cookies if you add user-generated rich text.
 - **Not included yet:** email-based password reset and verification, login rate limiting, file uploads (videos and materials are links), certificates, notifications.
+
+# Sales guide (internal)
+ 
+Not for clients. This is the private half of the product story; the client-facing part is the README.
+ 
+## One sentence
+ 
+> "Courseway is an online platform to run your courses: you publish courses for each term, students sign up and learn online, teachers run classes and take attendance, and you see everything in one dashboard."
+ 
+Sell the outcome, not the stack. Keep the technology answer to two sentences unless asked.
+ 
+## 10-minute demo
+ 
+Use the seeded course "Python for Beginners" and three browser windows. Practise it twice.
+ 
+1. **Admin:** show the dashboard, offer a course in a cycle, assign a teacher.
+2. **Teacher:** show lessons, a quiz and a scheduled class; mark attendance.
+3. **Student:** register, enroll, finish a lesson, take the quiz, open My learning.
+4. **Back to admin:** the numbers have updated.
+ 
+Close with: "What would you change in this for your academy?" Their answers become your proposal.
+ 
+## Be plain about scope
+ 
+Show the "Included" and "Not included yet" table from the README. Agree in writing what "done" means, for example: an admin can create an offering, a student can enroll, a teacher can mark attendance.
+ 
+## Pricing structures (fill in your own numbers)
+ 
+- **Setup fee:** configuration, deployment, training.
+- **Monthly fee:** hosting, updates, support. Check current Azure prices; new accounts have a 12-month free tier for some services, after which normal rates apply.
+- **Paid extras:** each "not included yet" item priced separately.
+- Decide up front who owns the code and who owns the Azure subscription. The cleanest option is the client owning the subscription with you as administrator.
+ 
+## Questions clients ask
+ 
+- **"Why not Moodle or Teachable?"** Those are broader, heavier to set up and generic. Courseway is built around how a school runs courses (terms, classes, attendance) together with online material. It is tailored, simple, and you control it.
+- **"Is it secure?"** Passwords are stored hashed, every action is permission-checked on the server, and the connection is encrypted. Do not claim certifications.
+- **"What if you disappear?"** The code is standard, documented and under your control, so another developer can take over.
+- **"Can it grow?"** It is comfortable for a school-sized audience on one server. Larger scale needs more infrastructure, which is planned and quoted separately.
+ 
+## Finish before you sell
+ 
+1. Deploy to Azure and check it over HTTPS.
+2. Confirm the automated tests pass: `dotnet test backend/Courseway.Tests`.
+3. Add database backups and restrict SSH to your own IP.
+4. Add email password reset, or tell clients the admin resets passwords manually.
+5. Add a privacy policy and terms page, especially for users in the EU.
+6. Test with a real teacher and a few real students, and fix what they find.
