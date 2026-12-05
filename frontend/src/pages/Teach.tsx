@@ -1,72 +1,62 @@
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api } from "../api";
-import { Empty, ErrorNote, Loading } from "../components";
+import { useAuth } from "../auth";
+import { Empty, ErrorNote, Loading, PhasePill } from "../components";
 import { useLoad } from "../hooks";
-import type { Course, Level } from "../types";
+import type { Offering } from "../types";
+import { fmtDate } from "../utils";
 
 export default function Teach() {
-  const navigate = useNavigate();
-  const { data, error, loading } = useLoad(() => api.get<Course[]>("/courses?manage=true"), []);
-  const [title, setTitle] = useState("");
-  const [level, setLevel] = useState<Level>("beginner");
-  const [formError, setFormError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const { data, error, loading } = useLoad(() => api.get<Offering[]>("/teaching"), []);
+  if (loading && !data) return <Loading />;
+  if (error) return <ErrorNote message={error} />;
 
-  async function create(e: FormEvent) {
-    e.preventDefault();
-    setFormError(null);
-    try {
-      const course = await api.post<Course>("/courses", { title, level });
-      navigate(`/teach/${course.id}`);
-    } catch (err) {
-      setFormError((err as Error).message);
-    }
-  }
+  const courses = Array.from(new Map((data ?? []).map((o) => [o.course_id, o.course_description])));
 
   return (
     <div className="stack">
       <h1>Teach</h1>
-      <form className="card" onSubmit={create}>
-        <h2>New course</h2>
-        {formError && <ErrorNote message={formError} />}
-        <div className="row" style={{ alignItems: "flex-end" }}>
-          <div style={{ flex: 2, minWidth: 220 }}>
-            <label htmlFor="title">Course title</label>
-            <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
-          </div>
-          <div style={{ flex: 1, minWidth: 140 }}>
-            <label htmlFor="level">Level</label>
-            <select id="level" value={level} onChange={(e) => setLevel(e.target.value as Level)}>
-              <option value="beginner">Beginner</option>
-              <option value="intermediate">Intermediate</option>
-              <option value="advanced">Advanced</option>
-            </select>
-          </div>
-          <button className="btn">Create course</button>
-        </div>
-      </form>
+      <p className="muted">
+        {user?.role === "admin"
+          ? "As an administrator you see every offering. Create courses, cycles and offerings in the Admin area."
+          : "These are the courses you are assigned to. An administrator assigns teachers to course offerings."}
+      </p>
 
-      <h2>Your courses</h2>
-      {loading && !data && <Loading />}
-      {error && <ErrorNote message={error} />}
-      {data?.length === 0 && <Empty>No courses yet. Create your first one above.</Empty>}
+      {data?.length === 0 && <Empty>You are not assigned to any course yet. Ask an administrator to assign you.</Empty>}
+
       {data && data.length > 0 && (
-        <div className="card">
-          <table>
-            <thead><tr><th>Title</th><th>Level</th><th>Lessons</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {data.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.title}</td>
-                  <td>{c.level}</td>
-                  <td>{c.lesson_count}</td>
-                  <td><span className={`pill ${c.is_published ? "ok" : "warn"}`}>{c.is_published ? "Published" : "Draft"}</span></td>
-                  <td><Link to={`/teach/${c.id}`}>Edit</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <section className="card">
+          <h2>My offerings</h2>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Course</th><th>Cycle</th><th>Dates</th><th>Enrolled</th><th /></tr></thead>
+              <tbody>
+                {data.map((o) => (
+                  <tr key={`${o.course_id}-${o.cycle_id}`}>
+                    <td><Link to={`/courses/${o.course_id}`}>{o.course_description}</Link></td>
+                    <td>{o.cycle_description}</td>
+                    <td>{fmtDate(o.course_start_date)} to {fmtDate(o.course_end_date)} <PhasePill start={o.course_start_date} end={o.course_end_date} /></td>
+                    <td>{o.enrolled_count}</td>
+                    <td><Link className="btn small" to={`/teach/${o.course_id}/${o.cycle_id}`}>Classes and roster</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {courses.length > 0 && (
+        <section className="card">
+          <h2>Course content</h2>
+          <p className="muted small">Lessons, videos, materials and quizzes belong to the course and are shared by all its cycles.</p>
+          <ul>
+            {courses.map(([id, description]) => (
+              <li key={id}>{description} <Link to={`/teach/${id}/content`}>Edit content</Link></li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

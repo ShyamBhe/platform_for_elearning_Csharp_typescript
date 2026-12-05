@@ -23,3 +23,28 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   useEffect(reload, [reload]);
   return { data, error, loading, reload, setData };
 }
+
+/** Runs a mutation, remembers its error or success message, and optionally reloads afterwards. */
+export function useRun(reload?: () => void) {
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const run = useCallback(
+    async (fn: () => Promise<unknown>, ok?: string): Promise<boolean> => {
+      setError(null);
+      setMessage(null);
+      try {
+        await fn();
+        if (ok) setMessage(ok);
+        reload?.();
+        return true;
+      } catch (e) {
+        setError((e as Error).message);
+        return false;
+      }
+    },
+    [reload],
+  );
+
+  return { run, error, message };
+}

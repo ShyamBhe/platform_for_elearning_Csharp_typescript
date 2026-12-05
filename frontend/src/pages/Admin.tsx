@@ -1,26 +1,35 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../auth";
 import { ErrorNote, Loading } from "../components";
 import { useLoad } from "../hooks";
-import type { AdminStats, Course, Role, User } from "../types";
+import type { AdminStats } from "../types";
+import AdminCatalog from "./AdminCatalog";
+import AdminCycles from "./AdminCycles";
+import AdminOfferings from "./AdminOfferings";
+import AdminPeople from "./AdminPeople";
+
+type Tab = "overview" | "catalog" | "cycles" | "offerings" | "people";
+const TABS: [Tab, string][] = [
+  ["overview", "Overview"], ["catalog", "Courses and categories"], ["cycles", "Cycles"],
+  ["offerings", "Offerings and teachers"], ["people", "Teachers and students"],
+];
 
 export default function Admin() {
-  const [tab, setTab] = useState<"overview" | "users" | "courses">("overview");
+  const [tab, setTab] = useState<Tab>("overview");
   return (
     <div className="stack">
       <h1>Admin dashboard</h1>
-      <div className="tabs" role="tablist">
-        {(["overview", "users", "courses"] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {t[0].toUpperCase() + t.slice(1)}
-          </button>
+      <div className="tabs" role="tablist" style={{ flexWrap: "wrap" }}>
+        {TABS.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
       {tab === "overview" && <Overview />}
-      {tab === "users" && <Users />}
-      {tab === "courses" && <Courses />}
+      {tab === "catalog" && <AdminCatalog />}
+      {tab === "cycles" && <AdminCycles />}
+      {tab === "offerings" && <AdminOfferings />}
+      {tab === "people" && <AdminPeople />}
     </div>
   );
 }
@@ -29,106 +38,43 @@ function Overview() {
   const { data: s, error, loading } = useLoad(() => api.get<AdminStats>("/admin/stats"), []);
   if (loading && !s) return <Loading />;
   if (error || !s) return <ErrorNote message={error ?? "Could not load stats"} />;
+
   const cards: [string, number | string][] = [
-    ["Users", s.users], ["Students", s.students], ["Instructors", s.instructors],
-    ["Courses", `${s.published_courses}/${s.courses}`], ["Enrollments", s.enrollments],
-    ["Lessons completed", s.lessons_completed], ["Quiz attempts", s.quiz_attempts], ["Quiz pass rate", `${s.quiz_pass_rate}%`],
+    ["Students", s.students], ["Teachers", s.teachers], ["Courses", s.courses], ["Cycles", s.cycles],
+    ["Course offerings", s.offerings], ["Active enrollments", s.active_enrollments], ["Cancelled enrollments", s.cancelled_enrollments],
+    ["Classes held", s.classes_held], ["Upcoming classes", s.upcoming_classes], ["Attendance rate", `${s.attendance_rate}%`],
+    ["Lessons completed", s.lessons_completed], ["Quiz pass rate", `${s.quiz_pass_rate}%`],
   ];
   return (
     <div className="stack">
       <div className="stats">
         {cards.map(([label, value]) => (
-          <div key={label} className="card stat"><b>{value}</b><span className="muted small">{label}{label === "Courses" ? " (published/total)" : ""}</span></div>
+          <div key={label} className="card stat"><b>{value}</b><span className="muted small">{label}</span></div>
         ))}
       </div>
       <div className="grid">
         <section className="card">
-          <h2>Most popular courses</h2>
-          {s.top_courses.length === 0 ? <p className="muted">No courses yet.</p> : (
+          <h2>Most popular offerings</h2>
+          {s.top_offerings.length === 0 ? <p className="muted">No offerings yet.</p> : (
             <table><tbody>
-              {s.top_courses.map((c) => <tr key={c.course_id}><td><Link to={`/courses/${c.course_id}`}>{c.title}</Link></td><td>{c.enrollments} enrolled</td></tr>)}
+              {s.top_offerings.map((o) => (
+                <tr key={`${o.course_id}-${o.cycle_id}`}>
+                  <td><Link to={`/courses/${o.course_id}`}>{o.course_description}</Link> <span className="muted small">{o.cycle_id}</span></td>
+                  <td>{o.enrolled} enrolled</td>
+                </tr>
+              ))}
             </tbody></table>
           )}
         </section>
         <section className="card">
-          <h2>Newest users</h2>
-          <table><tbody>
-            {s.recent_users.map((u) => <tr key={u.id}><td>{u.full_name}</td><td className="muted small">{u.role}</td></tr>)}
-          </tbody></table>
+          <h2>Newest students</h2>
+          {s.recent_students.length === 0 ? <p className="muted">No students yet.</p> : (
+            <table><tbody>
+              {s.recent_students.map((u) => <tr key={u.student_id}><td>{u.student_name}</td><td className="muted small">{u.student_id}</td></tr>)}
+            </tbody></table>
+          )}
         </section>
       </div>
-    </div>
-  );
-}
-
-function Users() {
-  const { user: me } = useAuth();
-  const { data, error, loading, reload } = useLoad(() => api.get<User[]>("/admin/users"), []);
-  const [err, setErr] = useState<string | null>(null);
-
-  async function patch(id: number, body: { role?: Role; is_active?: boolean }) {
-    setErr(null);
-    try { await api.patch(`/admin/users/${id}`, body); reload(); } catch (e) { setErr((e as Error).message); }
-  }
-
-  if (loading && !data) return <Loading />;
-  if (error) return <ErrorNote message={error} />;
-  return (
-    <div className="card" style={{ overflowX: "auto" }}>
-      {err && <ErrorNote message={err} />}
-      <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
-        <tbody>
-          {data?.map((u) => (
-            <tr key={u.id}>
-              <td>{u.full_name}</td>
-              <td>{u.email}</td>
-              <td>
-                <select aria-label={`Role for ${u.full_name}`} value={u.role} disabled={u.id === me?.id}
-                  onChange={(e) => patch(u.id, { role: e.target.value as Role })}>
-                  <option value="student">Student</option>
-                  <option value="instructor">Instructor</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </td>
-              <td>
-                <button className={`btn small ${u.is_active ? "danger" : "ghost"}`} disabled={u.id === me?.id}
-                  onClick={() => patch(u.id, { is_active: !u.is_active })}>
-                  {u.is_active ? "Deactivate" : "Reactivate"}
-                </button>
-              </td>
-              <td className="muted small">{new Date(u.created_at).toLocaleDateString()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Courses() {
-  const { data, error, loading, reload } = useLoad(() => api.get<Course[]>("/courses?manage=true"), []);
-  if (loading && !data) return <Loading />;
-  if (error) return <ErrorNote message={error} />;
-  return (
-    <div className="card" style={{ overflowX: "auto" }}>
-      <table>
-        <thead><tr><th>Title</th><th>Instructor</th><th>Lessons</th><th>Status</th><th /></tr></thead>
-        <tbody>
-          {data?.map((c) => (
-            <tr key={c.id}>
-              <td>{c.title}</td><td>{c.instructor_name}</td><td>{c.lesson_count}</td>
-              <td>
-                <button className="btn ghost small"
-                  onClick={async () => { await api.put(`/courses/${c.id}`, { is_published: !c.is_published }); reload(); }}>
-                  {c.is_published ? "Unpublish" : "Publish"}
-                </button>
-              </td>
-              <td><Link to={`/teach/${c.id}`}>Edit</Link></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

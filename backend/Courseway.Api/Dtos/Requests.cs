@@ -3,11 +3,20 @@ using System.Text.Json.Serialization;
 
 namespace Courseway.Api.Dtos;
 
+public static class Rules
+{
+    /// <summary>Business codes (CourseId, CycleId, CategoryId ...) are varchar(10): letters, digits, - and _.</summary>
+    public const string Code = "^[A-Za-z0-9_-]{1,10}$";
+}
+
+// ---------- accounts ----------
 public class RegisterRequest
 {
-    [Required, EmailAddress] public string Email { get; set; } = "";
-    [Required, StringLength(120, MinimumLength = 1)] public string FullName { get; set; } = "";
+    [Required, EmailAddress, StringLength(100)] public string Email { get; set; } = "";
+    [Required, StringLength(100, MinimumLength = 1)] public string StudentName { get; set; } = "";
     [Required, StringLength(64, MinimumLength = 8)] public string Password { get; set; } = "";
+    [Required] public DateOnly? BirthDate { get; set; }
+    [StringLength(30)] public string? PhoneNo { get; set; }
 }
 
 public class LoginRequest
@@ -16,48 +25,131 @@ public class LoginRequest
     [Required] public string Password { get; set; } = "";
 }
 
-public class EmailTokenRequest
+public class ChangePasswordRequest
 {
-    [Required] public string Token { get; set; } = "";
+    [Required] public string CurrentPassword { get; set; } = "";
+    [Required, StringLength(64, MinimumLength = 8)] public string NewPassword { get; set; } = "";
 }
 
-public class EmailAddressRequest
+// ---------- admin: people ----------
+public class TeacherCreateRequest
 {
-    [Required, EmailAddress] public string Email { get; set; } = "";
+    [Required, StringLength(100, MinimumLength = 1)] public string TeacherName { get; set; } = "";
+    [Required, EmailAddress, StringLength(100)] public string Email { get; set; } = "";
+    [StringLength(100)] public string? PhoneNo { get; set; }
+    [Required, StringLength(64, MinimumLength = 8)] public string Password { get; set; } = "";
+}
+
+public class TeacherUpdateRequest
+{
+    [StringLength(100, MinimumLength = 1)] public string? TeacherName { get; set; }
+    [EmailAddress, StringLength(100)] public string? Email { get; set; }
+    [StringLength(100)] public string? PhoneNo { get; set; }
+}
+
+public class UserActiveRequest
+{
+    public bool IsActive { get; set; }
 }
 
 public class PasswordResetRequest
 {
-    [Required] public string Token { get; set; } = "";
-    [Required, StringLength(64, MinimumLength = 8)] public string Password { get; set; } = "";
+    [Required, StringLength(64, MinimumLength = 8)] public string NewPassword { get; set; } = "";
 }
 
-public class DeleteAccountRequest
+// ---------- catalog ----------
+public class CategoryRequest
 {
-    [Required] public string Password { get; set; } = "";
+    [Required, RegularExpression(Rules.Code)] public string CategoryId { get; set; } = "";
+    [Required, StringLength(100, MinimumLength = 1)] public string CategoryDescription { get; set; } = "";
 }
 
-public class UserAdminUpdateRequest
+public class CategoryUpdateRequest
 {
-    [RegularExpression("^(student|instructor|admin)$")] public string? Role { get; set; }
-    public bool? IsActive { get; set; }
+    [Required, StringLength(100, MinimumLength = 1)] public string CategoryDescription { get; set; } = "";
+}
+
+public class CycleRequest
+{
+    [Required, RegularExpression(Rules.Code)] public string CycleId { get; set; } = "";
+    [Required, StringLength(100, MinimumLength = 1)] public string CycleDescription { get; set; } = "";
+    [Required] public DateOnly? CycleStartDate { get; set; }
+    [Required] public DateOnly? CycleEndDate { get; set; }
+    public DateOnly? VacationStartDate { get; set; }
+    public DateOnly? VacationEndDate { get; set; }
 }
 
 public class CourseCreateRequest
 {
-    [Required, StringLength(200, MinimumLength = 1)] public string Title { get; set; } = "";
-    public string Description { get; set; } = "";
-    [RegularExpression("^(beginner|intermediate|advanced)$")] public string Level { get; set; } = "beginner";
+    [Required, RegularExpression(Rules.Code)] public string CourseId { get; set; } = "";
+    [Required, StringLength(100, MinimumLength = 1)] public string CourseDescription { get; set; } = "";
+    [StringLength(1000)] public string Abstract { get; set; } = "";
+    [StringLength(1000)] public string Bibliography { get; set; } = "";
+    [Required, RegularExpression(Rules.Code)] public string CategoryId { get; set; } = "";
 }
 
 public class CourseUpdateRequest
 {
-    [StringLength(200, MinimumLength = 1)] public string? Title { get; set; }
-    public string? Description { get; set; }
-    [RegularExpression("^(beginner|intermediate|advanced)$")] public string? Level { get; set; }
-    public bool? IsPublished { get; set; }
+    [StringLength(100, MinimumLength = 1)] public string? CourseDescription { get; set; }
+    [StringLength(1000)] public string? Abstract { get; set; }
+    [StringLength(1000)] public string? Bibliography { get; set; }
+    [RegularExpression(Rules.Code)] public string? CategoryId { get; set; }
 }
 
+public class OfferingRequest
+{
+    [Required, RegularExpression(Rules.Code)] public string CourseId { get; set; } = "";
+    [Required, RegularExpression(Rules.Code)] public string CycleId { get; set; } = "";
+    [Required] public DateOnly? CourseStartDate { get; set; }
+    [Required] public DateOnly? CourseEndDate { get; set; }
+}
+
+public class OfferingUpdateRequest
+{
+    [Required] public DateOnly? CourseStartDate { get; set; }
+    [Required] public DateOnly? CourseEndDate { get; set; }
+}
+
+public class TeacherAssignRequest
+{
+    [Required] public List<string> TeacherIds { get; set; } = new();
+}
+
+// ---------- enrollments, classes, attendance ----------
+public class EnrollRequest
+{
+    [Required, RegularExpression(Rules.Code)] public string CourseId { get; set; } = "";
+    [Required, RegularExpression(Rules.Code)] public string CycleId { get; set; } = "";
+}
+
+public class CancelEnrollmentRequest
+{
+    [StringLength(100)] public string? Reason { get; set; }
+}
+
+public class ClassRequest
+{
+    [Required, StringLength(100, MinimumLength = 1)] public string ClassTitle { get; set; } = "";
+    [Required] public DateOnly? ClassDate { get; set; }
+    [Required] public TimeOnly? StartTime { get; set; }
+    [Required] public TimeOnly? EndTime { get; set; }
+    public string? TeacherId { get; set; }
+}
+
+public class AttendanceEntry
+{
+    [Required] public string StudentId { get; set; } = "";
+    public bool Present { get; set; }
+    public TimeOnly? TimeArrive { get; set; }
+    public TimeOnly? TimeLeave { get; set; }
+}
+
+public class AttendanceUpdateRequest
+{
+    [Required] public List<AttendanceEntry> Entries { get; set; } = new();
+}
+
+// ---------- learning content ----------
 public class ModuleRequest
 {
     [Required, StringLength(200, MinimumLength = 1)] public string Title { get; set; } = "";

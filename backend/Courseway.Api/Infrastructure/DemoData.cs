@@ -9,28 +9,50 @@ public static class DemoData
     /// <summary>Run with:  dotnet Courseway.Api.dll --seed-demo   (see README)</summary>
     public static async Task SeedAsync(AppDbContext db)
     {
-        if (await db.Users.AnyAsync(u => u.Email == "instructor@example.com"))
+        if (await db.Users.AnyAsync(u => u.Email == "teacher@example.com"))
         {
             Console.WriteLine("Demo data already present.");
             return;
         }
 
-        var teacher = new AppUser
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var category = await db.Categories.FindAsync("PROG")
+                       ?? new Category { CategoryId = "PROG", CategoryDescription = "Programming" };
+
+        var cycleId = $"{today.Year}-{(today.Month <= 6 ? "A" : "B")}";
+        var cycle = await db.Cycles.FindAsync(cycleId) ?? new Cycle
         {
-            Email = "instructor@example.com",
-            FullName = "Ines Instructor",
-            HashedPassword = Passwords.Hash("Instructor123!"),
-            Role = "instructor",
-            IsEmailVerified = true,
+            CycleId = cycleId,
+            CycleDescription = $"Study cycle {cycleId}",
+            CycleStartDate = today.AddDays(-30),
+            CycleEndDate = today.AddDays(150),
+            VacationStartDate = today.AddDays(135),
+            VacationEndDate = today.AddDays(150),
+        };
+
+        var teacherUser = new AppUser
+        {
+            Email = "teacher@example.com",
+            HashedPassword = Passwords.Hash("Teacher123!"),
+            Role = "teacher",
+        };
+        var teacher = new Teacher
+        {
+            TeacherId = await Codes.NextAsync(db.Teachers.Select(t => t.TeacherId), "T"),
+            TeacherName = "Ines Teacher",
+            Email = "teacher@example.com",
+            User = teacherUser,
         };
 
         var course = new Course
         {
-            Title = "Python for Beginners",
-            Description = "Learn the core of Python: variables, control flow and functions, with short videos, readings and a quiz.",
-            Level = "beginner",
-            IsPublished = true,
-            Instructor = teacher,
+            CourseId = "PY101",
+            CourseDescription = "Python for Beginners",
+            Abstract = "Learn the core of Python: variables, control flow and functions, with short videos, readings, live classes and a quiz.",
+            Bibliography = "Python Software Foundation. The Python Tutorial. https://docs.python.org/3/tutorial/",
+            Category = category,
+            CategoryId = category.CategoryId,
             Modules =
             {
                 new CourseModule
@@ -79,8 +101,29 @@ public static class DemoData
             },
         };
 
-        db.Courses.Add(course);
+        // Offering: PY101 is taught in the current cycle. Offered courses are what students see in the catalog.
+        var offering = new CoursePerCycle
+        {
+            Course = course,
+            CourseId = course.CourseId,
+            Cycle = cycle,
+            CycleId = cycle.CycleId,
+            CourseStartDate = today.AddDays(-14),
+            CourseEndDate = today.AddDays(120),
+            Teachers = { new TeacherPerCourse { CourseId = course.CourseId, CycleId = cycle.CycleId, Teacher = teacher, TeacherId = teacher.TeacherId } },
+            Classes =
+            {
+                new ClassSession { CourseId = course.CourseId, CycleId = cycle.CycleId, ClassNo = 1, Teacher = teacher, TeacherId = teacher.TeacherId, ClassTitle = "Welcome and setup",
+                    ClassDate = today.AddDays(-7), StartTime = new TimeOnly(18, 0), EndTime = new TimeOnly(19, 30) },
+                new ClassSession { CourseId = course.CourseId, CycleId = cycle.CycleId, ClassNo = 2, Teacher = teacher, TeacherId = teacher.TeacherId, ClassTitle = "Variables in practice",
+                    ClassDate = today.AddDays(3), StartTime = new TimeOnly(18, 0), EndTime = new TimeOnly(19, 30) },
+                new ClassSession { CourseId = course.CourseId, CycleId = cycle.CycleId, ClassNo = 3, Teacher = teacher, TeacherId = teacher.TeacherId, ClassTitle = "Conditions and loops",
+                    ClassDate = today.AddDays(10), StartTime = new TimeOnly(18, 0), EndTime = new TimeOnly(19, 30) },
+            },
+        };
+
+        db.CoursesPerCycle.Add(offering);
         await db.SaveChangesAsync();
-        Console.WriteLine("Demo data created.");
+        Console.WriteLine("Demo data created: teacher@example.com / Teacher123!  (course PY101)");
     }
 }

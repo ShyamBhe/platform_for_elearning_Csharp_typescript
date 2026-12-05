@@ -1,111 +1,92 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
-import { ErrorNote, Loading } from "../components";
-import { useLoad } from "../hooks";
-import type { CourseDetail, Level, Lesson, Quiz, QuizDraft } from "../types";
+import { ErrorNote, Feedback, Loading } from "../components";
+import { useLoad, useRun } from "../hooks";
+import type { Category, CourseDetail, Lesson, Quiz, QuizDraft } from "../types";
 import QuizBuilder from "./QuizBuilder";
 
 type Tab = "details" | "content" | "quizzes";
+type Run = (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>;
 
+/** Teachers (assigned to the course) and admins edit the course page, lessons, materials and quizzes here. */
 export default function CourseEditor() {
   const { courseId } = useParams();
-  const navigate = useNavigate();
-  const { data: c, error, loading, reload } = useLoad(() => api.get<CourseDetail>(`/courses/${courseId}`), [courseId]);
+  const { data: detail, error, loading, reload } = useLoad(() => api.get<CourseDetail>(`/courses/${courseId}`), [courseId]);
+  const { run, error: actionError, message } = useRun(reload);
   const [tab, setTab] = useState<Tab>("details");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
 
-  if (loading && !c) return <Loading />;
-  if (error || !c) return <ErrorNote message={error ?? "Course not found"} />;
-
-  const run = async (fn: () => Promise<unknown>, ok?: string) => {
-    setErr(null);
-    setMsg(null);
-    try {
-      await fn();
-      if (ok) setMsg(ok);
-      reload();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
+  if (loading && !detail) return <Loading />;
+  if (error || !detail) return <ErrorNote message={error ?? "Course not found"} />;
 
   return (
     <div className="stack">
-      <p><Link to="/teach">All courses</Link></p>
-      <div className="row between">
-        <h1>{c.title}</h1>
-        <span className={`pill ${c.is_published ? "ok" : "warn"}`}>{c.is_published ? "Published" : "Draft"}</span>
-      </div>
-      {msg && <p className="notice ok" role="status">{msg}</p>}
-      {err && <ErrorNote message={err} />}
+      <p><Link to="/teach">Back to Teach</Link> · <Link to={`/courses/${detail.course.course_id}`}>View course page</Link></p>
+      <h1>{detail.course.course_description}</h1>
+      <Feedback error={actionError} message={message} />
 
       <div className="tabs" role="tablist">
         {(["details", "content", "quizzes"] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {t === "details" ? "Details" : t === "content" ? "Lessons" : "Quizzes"}
+            {t === "details" ? "Course details" : t === "content" ? "Lessons and materials" : "Quizzes"}
           </button>
         ))}
       </div>
 
-      {tab === "details" && <Details c={c} run={run} onDeleted={() => navigate("/teach")} />}
-      {tab === "content" && <Content c={c} run={run} />}
-      {tab === "quizzes" && <Quizzes c={c} run={run} />}
+      {tab === "details" && <Details detail={detail} run={run} />}
+      {tab === "content" && <Content detail={detail} run={run} />}
+      {tab === "quizzes" && <Quizzes detail={detail} run={run} />}
     </div>
   );
 }
 
-type Run = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
+function Details({ detail, run }: { detail: CourseDetail; run: Run }) {
+  const c = detail.course;
+  const categories = useLoad(() => api.get<Category[]>("/categories"), []);
+  const [description, setDescription] = useState(c.course_description);
+  const [abstract, setAbstract] = useState(c.abstract);
+  const [bibliography, setBibliography] = useState(c.bibliography);
+  const [categoryId, setCategoryId] = useState(c.category_id);
+  useEffect(() => {
+    setDescription(c.course_description); setAbstract(c.abstract); setBibliography(c.bibliography); setCategoryId(c.category_id);
+  }, [c]);
 
-function Details({ c, run, onDeleted }: { c: CourseDetail; run: Run; onDeleted: () => void }) {
-  const [title, setTitle] = useState(c.title);
-  const [description, setDescription] = useState(c.description);
-  const [level, setLevel] = useState<Level>(c.level);
-  useEffect(() => { setTitle(c.title); setDescription(c.description); setLevel(c.level); }, [c]);
-
-  const save = (e: FormEvent) => {
+  function save(e: FormEvent) {
     e.preventDefault();
-    void run(() => api.put(`/courses/${c.id}`, { title, description, level }), "Course details saved.");
-  };
+    void run(() => api.put(`/courses/${c.course_id}`, {
+      course_description: description, abstract, bibliography, category_id: categoryId,
+    }), "Course details saved.");
+  }
 
   return (
     <form className="card" onSubmit={save}>
+      <p className="muted small">Course code: <b>{c.course_id}</b></p>
       <div className="field">
-        <label htmlFor="t">Title</label>
-        <input id="t" value={title} onChange={(e) => setTitle(e.target.value)} required />
+        <label htmlFor="d">Title</label>
+        <input id="d" value={description} onChange={(e) => setDescription(e.target.value)} required maxLength={100} />
       </div>
       <div className="field">
-        <label htmlFor="d">Description</label>
-        <textarea id="d" value={description} onChange={(e) => setDescription(e.target.value)} />
-      </div>
-      <div className="field">
-        <label htmlFor="l">Level</label>
-        <select id="l" value={level} onChange={(e) => setLevel(e.target.value as Level)}>
-          <option value="beginner">Beginner</option>
-          <option value="intermediate">Intermediate</option>
-          <option value="advanced">Advanced</option>
+        <label htmlFor="cat">Category</label>
+        <select id="cat" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+          {categories.data?.map((k) => <option key={k.category_id} value={k.category_id}>{k.category_description}</option>)}
         </select>
       </div>
-      <div className="row" style={{ marginTop: "1.25rem" }}>
-        <button className="btn">Save details</button>
-        <button type="button" className="btn ghost"
-          onClick={() => run(() => api.put(`/courses/${c.id}`, { is_published: !c.is_published }), c.is_published ? "Course unpublished." : "Course published.")}>
-          {c.is_published ? "Unpublish" : "Publish"}
-        </button>
-        <Link className="btn ghost" to={`/courses/${c.id}`}>Preview</Link>
-        <button type="button" className="btn danger"
-          onClick={() => { if (confirm("Delete this course and all of its content? This cannot be undone.")) void run(async () => { await api.del(`/courses/${c.id}`); onDeleted(); }); }}>
-          Delete course
-        </button>
+      <div className="field">
+        <label htmlFor="a">Abstract (up to 1000 characters)</label>
+        <textarea id="a" value={abstract} onChange={(e) => setAbstract(e.target.value)} maxLength={1000} />
       </div>
+      <div className="field">
+        <label htmlFor="b">Bibliography (up to 1000 characters)</label>
+        <textarea id="b" value={bibliography} onChange={(e) => setBibliography(e.target.value)} maxLength={1000} />
+      </div>
+      <p style={{ marginTop: "1.25rem" }}><button className="btn">Save details</button></p>
     </form>
   );
 }
 
 function LessonForm({ initial, onSave, onCancel }: {
   initial?: Lesson;
-  onSave: (v: { title: string; kind: "video" | "reading"; video_url: string | null; body: string; resource_url: string | null }) => Promise<void>;
+  onSave: (v: { title: string; kind: "video" | "reading"; video_url: string | null; body: string; resource_url: string | null }) => Promise<boolean>;
   onCancel: () => void;
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -115,7 +96,7 @@ function LessonForm({ initial, onSave, onCancel }: {
   const [resource, setResource] = useState(initial?.resource_url ?? "");
 
   return (
-    <form className="card indent" onSubmit={(e) => { e.preventDefault(); void onSave({ title, kind, video_url: video || null, body, resource_url: resource || null }); }}>
+    <form className="card indent" onSubmit={(e) => { e.preventDefault(); void onSave({ title, kind, video_url: kind === "video" && video ? video : null, body, resource_url: resource || null }); }}>
       <div className="field">
         <label htmlFor="lt">Lesson title</label>
         <input id="lt" value={title} onChange={(e) => setTitle(e.target.value)} required />
@@ -138,7 +119,7 @@ function LessonForm({ initial, onSave, onCancel }: {
         <textarea id="lb" value={body} onChange={(e) => setBody(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="lr">Learning material link (optional)</label>
+        <label htmlFor="lr">Learning material link, such as a PDF or slides (optional)</label>
         <input id="lr" type="url" value={resource} onChange={(e) => setResource(e.target.value)} placeholder="https://…/slides.pdf" />
       </div>
       <div className="row" style={{ marginTop: "1rem" }}>
@@ -149,7 +130,8 @@ function LessonForm({ initial, onSave, onCancel }: {
   );
 }
 
-function Content({ c, run }: { c: CourseDetail; run: Run }) {
+function Content({ detail, run }: { detail: CourseDetail; run: Run }) {
+  const courseId = detail.course.course_id;
   const [moduleTitle, setModuleTitle] = useState("");
   const [addingTo, setAddingTo] = useState<number | null>(null);
   const [editing, setEditing] = useState<Lesson | null>(null);
@@ -161,39 +143,39 @@ function Content({ c, run }: { c: CourseDetail; run: Run }) {
 
   return (
     <div className="stack">
-      {c.modules.length === 0 && <p className="empty">Add a module to start building the course.</p>}
-      {c.modules.map((m) => (
-        <section key={m.id} className="editor-module">
+      {detail.modules.length === 0 && <p className="empty">Add a module to start building the course.</p>}
+      {detail.modules.map((m) => (
+        <section key={m.module_id} className="editor-module">
           <div className="row between">
             <h3>{m.title}</h3>
             <div className="row">
-              <button className="btn ghost small" onClick={() => { const t = prompt("Rename module", m.title); if (t) void run(() => api.put(`/modules/${m.id}`, { title: t }), "Module renamed."); }}>Rename</button>
-              <button className="btn danger small" onClick={() => { if (confirm(`Delete module "${m.title}" and its lessons?`)) void run(() => api.del(`/modules/${m.id}`)); }}>Delete</button>
+              <button className="btn ghost small" onClick={() => { const t = prompt("Rename module", m.title); if (t) void run(() => api.put(`/modules/${m.module_id}`, { title: t }), "Module renamed."); }}>Rename</button>
+              <button className="btn danger small" onClick={() => { if (confirm(`Delete module "${m.title}" and its lessons?`)) void run(() => api.del(`/modules/${m.module_id}`)); }}>Delete</button>
             </div>
           </div>
           <ul>
             {m.lessons.map((l) => (
-              <li key={l.id}>
+              <li key={l.lesson_id}>
                 {l.title} <span className="muted small">({l.kind})</span>{" "}
-                <button className="btn ghost small" onClick={() => openEdit(l.id)}>Edit</button>{" "}
-                <button className="btn danger small" onClick={() => { if (confirm(`Delete lesson "${l.title}"?`)) void run(() => api.del(`/lessons/${l.id}`)); }}>Delete</button>
+                <button className="btn ghost small" onClick={() => openEdit(l.lesson_id)}>Edit</button>{" "}
+                <button className="btn danger small" onClick={() => { if (confirm(`Delete lesson "${l.title}"?`)) void run(() => api.del(`/lessons/${l.lesson_id}`)); }}>Delete</button>
               </li>
             ))}
           </ul>
-          {editing && editing.module_id === m.id && (
-            <LessonForm key={editing.id} initial={editing} onCancel={() => setEditing(null)}
-              onSave={async (v) => { await run(() => api.put(`/lessons/${editing.id}`, v), "Lesson saved."); setEditing(null); }} />
+          {editing && editing.module_id === m.module_id && (
+            <LessonForm key={editing.lesson_id} initial={editing} onCancel={() => setEditing(null)}
+              onSave={async (v) => { const ok = await run(() => api.put(`/lessons/${editing.lesson_id}`, v), "Lesson saved."); if (ok) setEditing(null); return ok; }} />
           )}
-          {addingTo === m.id ? (
+          {addingTo === m.module_id ? (
             <LessonForm onCancel={() => setAddingTo(null)}
-              onSave={async (v) => { await run(() => api.post(`/modules/${m.id}/lessons`, v), "Lesson added."); setAddingTo(null); }} />
+              onSave={async (v) => { const ok = await run(() => api.post(`/modules/${m.module_id}/lessons`, v), "Lesson added."); if (ok) setAddingTo(null); return ok; }} />
           ) : (
-            <button className="btn ghost small" onClick={() => { setAddingTo(m.id); setEditing(null); }}>Add lesson</button>
+            <button className="btn ghost small" onClick={() => { setAddingTo(m.module_id); setEditing(null); }}>Add lesson</button>
           )}
         </section>
       ))}
 
-      <form className="card" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.post(`/courses/${c.id}/modules`, { title: moduleTitle }); setModuleTitle(""); }, "Module added."); }}>
+      <form className="card" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.post(`/courses/${courseId}/modules`, { title: moduleTitle }); setModuleTitle(""); }, "Module added."); }}>
         <div className="row" style={{ alignItems: "flex-end" }}>
           <div style={{ flex: 1, minWidth: 220 }}>
             <label htmlFor="mt">New module title</label>
@@ -206,7 +188,8 @@ function Content({ c, run }: { c: CourseDetail; run: Run }) {
   );
 }
 
-function Quizzes({ c, run }: { c: CourseDetail; run: Run }) {
+function Quizzes({ detail, run }: { detail: CourseDetail; run: Run }) {
+  const courseId = detail.course.course_id;
   const [mode, setMode] = useState<"list" | "new" | { edit: Quiz }>("list");
 
   async function startEdit(id: number) {
@@ -223,8 +206,8 @@ function Quizzes({ c, run }: { c: CourseDetail; run: Run }) {
         } : undefined}
         onCancel={() => setMode("list")}
         onSave={async (draft: QuizDraft) => {
-          if (editing) await api.put(`/quizzes/${editing.id}`, draft);
-          else await api.post(`/courses/${c.id}/quizzes`, draft);
+          if (editing) await api.put(`/quizzes/${editing.quiz_id}`, draft);
+          else await api.post(`/courses/${courseId}/quizzes`, draft);
           setMode("list");
           await run(async () => undefined, "Quiz saved.");
         }}
@@ -234,13 +217,13 @@ function Quizzes({ c, run }: { c: CourseDetail; run: Run }) {
 
   return (
     <div className="stack">
-      {c.quizzes.length === 0 && <p className="empty">No quizzes yet.</p>}
-      {c.quizzes.map((q) => (
-        <div key={q.id} className="card row between">
+      {detail.quizzes.length === 0 && <p className="empty">No quizzes yet.</p>}
+      {detail.quizzes.map((q) => (
+        <div key={q.quiz_id} className="card row between">
           <span>{q.title} <span className="muted small">(pass mark {q.pass_mark}%)</span></span>
           <span className="row">
-            <button className="btn ghost small" onClick={() => startEdit(q.id)}>Edit</button>
-            <button className="btn danger small" onClick={() => { if (confirm(`Delete quiz "${q.title}" and all attempts?`)) void run(() => api.del(`/quizzes/${q.id}`)); }}>Delete</button>
+            <button className="btn ghost small" onClick={() => startEdit(q.quiz_id)}>Edit</button>
+            <button className="btn danger small" onClick={() => { if (confirm(`Delete quiz "${q.title}" and all attempts?`)) void run(() => api.del(`/quizzes/${q.quiz_id}`)); }}>Delete</button>
           </span>
         </div>
       ))}

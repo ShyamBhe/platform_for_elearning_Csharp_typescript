@@ -2,10 +2,11 @@ import { NavLink, Navigate, Outlet, Link } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useAuth } from "./auth";
 import type { Role } from "./types";
+import { phaseOf } from "./utils";
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const staff = user?.role === "instructor" || user?.role === "admin";
+  const staff = user?.role === "teacher" || user?.role === "admin";
   return (
     <>
       <header className="topbar">
@@ -15,16 +16,15 @@ export function Layout() {
           </Link>
           <nav className="nav" aria-label="Main">
             <NavLink to="/" end>Courses</NavLink>
-            {user && <NavLink to="/my">My learning</NavLink>}
+            {user?.role === "student" && <NavLink to="/my">My learning</NavLink>}
             {staff && <NavLink to="/teach">Teach</NavLink>}
             {user?.role === "admin" && <NavLink to="/admin">Admin</NavLink>}
-            <NavLink to="/privacy">Privacy</NavLink>
-            {user && <NavLink to="/account/privacy">My data</NavLink>}
           </nav>
           <div className="who">
             {user ? (
               <>
-                <span>{user.full_name}</span>
+                <Link to="/account">{user.name}</Link>
+                <span className="pill">{user.role}</span>
                 <button className="btn ghost small" onClick={logout}>Sign out</button>
               </>
             ) : (
@@ -55,12 +55,30 @@ export const Loading = () => <p className="muted" role="status">Loading…</p>;
 export const ErrorNote = ({ message }: { message: string }) => <p className="notice error" role="alert">{message}</p>;
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
 
+/** Shows the result of the last action (see useRun). */
+export function Feedback({ error, message }: { error: string | null; message: string | null }) {
+  return (
+    <>
+      {message && <p className="notice ok" role="status">{message}</p>}
+      {error && <ErrorNote message={error} />}
+    </>
+  );
+}
+
 export function ProgressBar({ percent }: { percent: number }) {
   return (
     <div className="bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
       <span style={{ width: `${percent}%` }} />
     </div>
   );
+}
+
+const PHASE_LABEL = { upcoming: "Upcoming", running: "Running", finished: "Finished" } as const;
+const PHASE_CLASS = { upcoming: "pill warn", running: "pill ok", finished: "pill" } as const;
+
+export function PhasePill({ start, end }: { start: string; end: string }) {
+  const phase = phaseOf(start, end);
+  return <span className={PHASE_CLASS[phase]}>{PHASE_LABEL[phase]}</span>;
 }
 
 /** Turns a YouTube / Vimeo / direct-file URL into a player. Anything else becomes a link. */

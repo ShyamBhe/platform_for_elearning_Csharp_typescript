@@ -8,6 +8,8 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [birth, setBirth] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -18,13 +20,9 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
     setBusy(true);
     setError(null);
     try {
-      if (isLogin) {
-        await login(email, password);
-        navigate("/");
-      } else {
-        await register(email, name, password);
-        navigate(`/check-email?email=${encodeURIComponent(email)}`);
-      }
+      if (isLogin) await login(email, password);
+      else await register({ email, student_name: name, password, birth_date: birth, phone_no: phone });
+      navigate("/");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -34,13 +32,23 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
 
   return (
     <form className="card form-narrow" onSubmit={submit}>
-      <h1>{isLogin ? "Sign in" : "Create your account"}</h1>
+      <h1>{isLogin ? "Sign in" : "Create your student account"}</h1>
       {error && <ErrorNote message={error} />}
       {!isLogin && (
-        <div className="field">
-          <label htmlFor="name">Full name</label>
-          <input id="name" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
-        </div>
+        <>
+          <div className="field">
+            <label htmlFor="name">Full name</label>
+            <input id="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoComplete="name" />
+          </div>
+          <div className="field">
+            <label htmlFor="birth">Date of birth</label>
+            <input id="birth" type="date" value={birth} onChange={(e) => setBirth(e.target.value)} required max={new Date().toISOString().slice(0, 10)} autoComplete="bday" />
+          </div>
+          <div className="field">
+            <label htmlFor="phone">Phone (optional)</label>
+            <input id="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} autoComplete="tel" />
+          </div>
+        </>
       )}
       <div className="field">
         <label htmlFor="email">Email</label>
@@ -61,8 +69,7 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
       <p className="muted small">
         {isLogin ? <>New here? <Link to="/register">Create an account</Link></> : <>Already registered? <Link to="/login">Sign in</Link></>}
       </p>
-      {isLogin && <p className="muted small"><Link to="/forgot-password">Forgot your password?</Link></p>}
-      {isLogin && <p className="muted small"><Link to={`/check-email?email=${encodeURIComponent(email)}`}>Need a verification email?</Link></p>}
+      {!isLogin && <p className="muted small">Teacher accounts are created by an administrator.</p>}
     </form>
   );
 }

@@ -5,31 +5,33 @@ namespace Courseway.Api.Infrastructure;
 
 public static class Mappers
 {
-    public static UserOut ToDto(this AppUser u) =>
-        new(u.Id, u.Email, u.FullName, u.Role, u.IsActive, u.IsEmailVerified, u.CreatedAt);
+    public static CourseOut ToDto(this Course c) =>
+        new(c.CourseId, c.CourseDescription, c.Abstract, c.Bibliography, c.CategoryId, c.Category.CategoryDescription);
+
+    public static CycleOut ToDto(this Cycle c) =>
+        new(c.CycleId, c.CycleDescription, c.CycleStartDate, c.CycleEndDate, c.VacationStartDate, c.VacationEndDate);
 
     public static LessonOut ToDto(this Lesson l) =>
-        new(l.Id, l.ModuleId, l.Title, l.Kind, l.VideoUrl, l.Body, l.ResourceUrl, l.Position);
+        new(l.LessonId, l.ModuleId, l.Title, l.Kind, l.VideoUrl, l.Body, l.ResourceUrl, l.Position);
 
     public static ModuleOut ToDto(this CourseModule m) =>
-        new(m.Id, m.Title, m.Position,
-            m.Lessons.OrderBy(l => l.Position).ThenBy(l => l.Id)
-                .Select(l => new LessonOutline(l.Id, l.Title, l.Kind, l.Position)).ToList());
+        new(m.ModuleId, m.Title, m.Position,
+            m.Lessons.OrderBy(l => l.Position).ThenBy(l => l.LessonId)
+                .Select(l => new LessonOutline(l.LessonId, l.Title, l.Kind, l.Position)).ToList());
 
     public static AttemptResult ToDto(this QuizAttempt a) =>
-        new(a.Id, a.QuizId, a.Score, a.Total, a.Percent, a.Passed, a.CreatedAt);
+        new(a.AttemptId, a.QuizId, a.Score, a.Total, a.Percent, a.Passed, a.CreatedAt);
 
     public static QuizOut ToDto(this Quiz quiz, bool reveal) =>
-        new(quiz.Id, quiz.CourseId, quiz.Title, quiz.PassMark,
-            quiz.Questions.OrderBy(q => q.Position).ThenBy(q => q.Id)
-                .Select(q => new QuestionOut(q.Id, q.Text,
-                    q.Choices.OrderBy(c => c.Id)
-                        .Select(c => new ChoiceOut(c.Id, c.Text, reveal ? c.IsCorrect : null)).ToList()))
+        new(quiz.QuizId, quiz.CourseId, quiz.Title, quiz.PassMark,
+            quiz.Questions.OrderBy(q => q.Position).ThenBy(q => q.QuestionId)
+                .Select(q => new QuestionOut(q.QuestionId, q.Text,
+                    q.Choices.OrderBy(c => c.ChoiceId)
+                        .Select(c => new ChoiceOut(c.ChoiceId, c.Text, reveal ? c.IsCorrect : null)).ToList()))
                 .ToList());
 
-    /// <summary>Translated to SQL: instructor name and lesson count are computed by the database.</summary>
-    public static IQueryable<CourseOut> ProjectOut(this IQueryable<Course> courses) =>
-        courses.Select(c => new CourseOut(
-            c.Id, c.Title, c.Description, c.Level, c.IsPublished, c.InstructorId,
-            c.Instructor.FullName, c.Modules.Sum(m => m.Lessons.Count), false, c.CreatedAt));
+    /// <summary>Needs the Teacher navigation to be loaded.</summary>
+    public static ClassOut ToDto(this ClassSession c) =>
+        new(c.CourseId, c.CycleId, c.ClassNo, c.TeacherId, c.Teacher.TeacherName,
+            c.ClassTitle, c.ClassDate, c.StartTime, c.EndTime);
 }

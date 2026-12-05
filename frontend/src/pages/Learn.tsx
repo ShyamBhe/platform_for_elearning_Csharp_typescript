@@ -1,19 +1,26 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { ErrorNote, Loading, ProgressBar, VideoPlayer } from "../components";
 import { useLoad } from "../hooks";
 import type { CourseDetail, CourseProgress, Lesson } from "../types";
 
 export default function Learn() {
   const { courseId, lessonId } = useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const isStudent = user?.role === "student";
+
   const course = useLoad(() => api.get<CourseDetail>(`/courses/${courseId}`), [courseId]);
-  const progress = useLoad(() => api.get<CourseProgress>(`/progress/courses/${courseId}`), [courseId]);
+  const progress = useLoad(
+    () => (isStudent ? api.get<CourseProgress>(`/progress/courses/${courseId}`) : Promise.resolve(null)),
+    [courseId, isStudent],
+  );
   const [busy, setBusy] = useState(false);
 
   const lessons = course.data?.modules.flatMap((m) => m.lessons) ?? [];
-  const activeId = lessonId ? Number(lessonId) : lessons[0]?.id;
+  const activeId = lessonId ? Number(lessonId) : lessons[0]?.lesson_id;
   const lesson = useLoad(
     () => (activeId ? api.get<Lesson>(`/lessons/${activeId}`) : Promise.resolve(null)),
     [activeId],
@@ -23,7 +30,7 @@ export default function Learn() {
   if (course.error || !course.data) return <ErrorNote message={course.error ?? "Course not found"} />;
   const c = course.data;
   const done = new Set(progress.data?.completed_lesson_ids ?? []);
-  const index = lessons.findIndex((l) => l.id === activeId);
+  const index = lessons.findIndex((l) => l.lesson_id === activeId);
   const next = lessons[index + 1];
   const isDone = activeId !== undefined && done.has(activeId);
 
@@ -34,7 +41,7 @@ export default function Learn() {
       if (isDone) await api.del(`/lessons/${activeId}/complete`);
       else {
         await api.post(`/lessons/${activeId}/complete`);
-        if (next) navigate(`/learn/${c.id}/${next.id}`);
+        if (next) navigate(`/learn/${c.course.course_id}/${next.lesson_id}`);
       }
       progress.reload();
     } finally {
@@ -45,17 +52,21 @@ export default function Learn() {
   return (
     <div className="learn">
       <aside className="card outline" aria-label="Course outline">
-        <h2 style={{ fontSize: "1.1rem" }}>{c.title}</h2>
-        <ProgressBar percent={progress.data?.percent ?? 0} />
-        <p className="muted small">{progress.data?.completed_lessons ?? 0} of {progress.data?.total_lessons ?? 0} lessons done</p>
+        <h2 style={{ fontSize: "1.1rem" }}><Link to={`/courses/${c.course.course_id}`}>{c.course.course_description}</Link></h2>
+        {isStudent && (
+          <>
+            <ProgressBar percent={progress.data?.percent ?? 0} />
+            <p className="muted small">{progress.data?.completed_lessons ?? 0} of {progress.data?.total_lessons ?? 0} lessons done</p>
+          </>
+        )}
         {c.modules.map((m) => (
-          <div key={m.id}>
+          <div key={m.module_id}>
             <h3>{m.title}</h3>
             <ul>
               {m.lessons.map((l) => (
-                <li key={l.id}>
-                  <Link to={`/learn/${c.id}/${l.id}`} className={l.id === activeId ? "current" : ""} aria-current={l.id === activeId ? "page" : undefined}>
-                    <span className={`tick ${done.has(l.id) ? "done" : ""}`} aria-label={done.has(l.id) ? "Completed" : "Not completed"} />
+                <li key={l.lesson_id}>
+                  <Link to={`/learn/${c.course.course_id}/${l.lesson_id}`} className={l.lesson_id === activeId ? "current" : ""} aria-current={l.lesson_id === activeId ? "page" : undefined}>
+                    <span className={`tick ${done.has(l.lesson_id) ? "done" : ""}`} aria-label={done.has(l.lesson_id) ? "Completed" : "Not completed"} />
                     {l.title}
                   </Link>
                 </li>
@@ -65,14 +76,17 @@ export default function Learn() {
         ))}
         {c.quizzes.length > 0 && <h3>Quizzes</h3>}
         <ul>
-          {progress.data?.quizzes.map((q) => (
-            <li key={q.quiz_id}>
-              <Link to={`/quizzes/${q.quiz_id}`}>
-                <span className={`tick ${q.passed ? "done" : ""}`} />
-                {q.title} {q.best_percent !== null && <span className="muted small">best {q.best_percent}%</span>}
-              </Link>
-            </li>
-          ))}
+          {c.quizzes.map((q) => {
+            const p = progress.data?.quizzes.find((x) => x.quiz_id === q.quiz_id);
+            return (
+              <li key={q.quiz_id}>
+                <Link to={`/quizzes/${q.quiz_id}`}>
+                  <span className={`tick ${p?.passed ? "done" : ""}`} />
+                  {q.title} {p && p.best_percent !== null && <span className="muted small">best {p.best_percent}%</span>}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </aside>
 
@@ -86,15 +100,19 @@ export default function Learn() {
             {lesson.data.body && <div className="lesson-body">{lesson.data.body}</div>}
             {lesson.data.resource_url && (
               <p>
-                <a className="btn ghost" href={lesson.data.resource_url} target="_blank" rel="noreferrer">Download learning material</a>
+                <a className="btn ghost" href={lesson.data.resource_url} target="_blank" rel="noreferrer">Open learning material</a>
               </p>
             )}
-            <div className="row">
-              <button className="btn" onClick={toggleDone} disabled={busy}>
-                {isDone ? "Mark as not done" : next ? "Mark done and continue" : "Mark done"}
-              </button>
-              {next && isDone && <Link className="btn ghost" to={`/learn/${c.id}/${next.id}`}>Next lesson</Link>}
-            </div>
+            {isStudent ? (
+              <div className="row">
+                <button className="btn" onClick={toggleDone} disabled={busy}>
+                  {isDone ? "Mark as not done" : next ? "Mark done and continue" : "Mark done"}
+                </button>
+                {next && isDone && <Link className="btn ghost" to={`/learn/${c.course.course_id}/${next.lesson_id}`}>Next lesson</Link>}
+              </div>
+            ) : (
+              <p className="muted small">You are viewing this course as {user?.role}. Progress is tracked for students only.</p>
+            )}
           </>
         )}
       </section>

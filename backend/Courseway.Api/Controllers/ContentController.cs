@@ -7,24 +7,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Courseway.Api.Controllers;
 
+/// <summary>Course content (modules, lessons with videos and materials) and the student's lesson progress.</summary>
 [Route("api")]
 public class ContentController(AppDbContext db) : ApiBase(db)
 {
     private async Task<CourseModule> LoadModuleAsync(int id) =>
-        await Db.Modules.Include(m => m.Course).Include(m => m.Lessons).FirstOrDefaultAsync(m => m.Id == id)
+        await Db.Modules.Include(m => m.Lessons).FirstOrDefaultAsync(m => m.ModuleId == id)
         ?? throw new ApiException(404, "Module not found");
 
     private async Task<Lesson> LoadLessonAsync(int id) =>
-        await Db.Lessons.Include(l => l.Module).ThenInclude(m => m.Course).FirstOrDefaultAsync(l => l.Id == id)
+        await Db.Lessons.Include(l => l.Module).FirstOrDefaultAsync(l => l.LessonId == id)
         ?? throw new ApiException(404, "Lesson not found");
 
     // ---------- modules ----------
-    [HttpPost("courses/{courseId:int}/modules")]
-    public async Task<IActionResult> AddModule(int courseId, ModuleRequest req)
+    [HttpPost("courses/{courseId}/modules")]
+    public async Task<IActionResult> AddModule(string courseId, ModuleRequest req)
     {
-        var user = await RequireStaffAsync();
-        var course = await GetCourseOr404Async(courseId);
-        EnsureCanEdit(user, course);
+        var actor = await RequireStaffAsync();
+        await EnsureCanManageCourseAsync(actor, courseId);
+        await GetCourseOr404Async(courseId);
 
         var position = req.Position ?? await Db.Modules.CountAsync(m => m.CourseId == courseId);
         var module = new CourseModule { CourseId = courseId, Title = req.Title.Trim(), Position = position };
@@ -36,9 +37,9 @@ public class ContentController(AppDbContext db) : ApiBase(db)
     [HttpPut("modules/{id:int}")]
     public async Task<IActionResult> UpdateModule(int id, ModuleRequest req)
     {
-        var user = await RequireStaffAsync();
+        var actor = await RequireStaffAsync();
         var module = await LoadModuleAsync(id);
-        EnsureCanEdit(user, module.Course);
+        await EnsureCanManageCourseAsync(actor, module.CourseId);
 
         module.Title = req.Title.Trim();
         if (req.Position is not null) module.Position = req.Position.Value;
@@ -49,9 +50,9 @@ public class ContentController(AppDbContext db) : ApiBase(db)
     [HttpDelete("modules/{id:int}")]
     public async Task<IActionResult> DeleteModule(int id)
     {
-        var user = await RequireStaffAsync();
+        var actor = await RequireStaffAsync();
         var module = await LoadModuleAsync(id);
-        EnsureCanEdit(user, module.Course);
+        await EnsureCanManageCourseAsync(actor, module.CourseId);
         Db.Modules.Remove(module);
         await Db.SaveChangesAsync();
         return NoContent();
@@ -61,13 +62,13 @@ public class ContentController(AppDbContext db) : ApiBase(db)
     [HttpPost("modules/{moduleId:int}/lessons")]
     public async Task<IActionResult> AddLesson(int moduleId, LessonRequest req)
     {
-        var user = await RequireStaffAsync();
+        var actor = await RequireStaffAsync();
         var module = await LoadModuleAsync(moduleId);
-        EnsureCanEdit(user, module.Course);
+        await EnsureCanManageCourseAsync(actor, module.CourseId);
 
         var lesson = new Lesson
         {
-            ModuleId = module.Id,
+            ModuleId = module.ModuleId,
             Title = req.Title.Trim(),
             Kind = req.Kind,
             VideoUrl = req.VideoUrl,
@@ -83,21 +84,19 @@ public class ContentController(AppDbContext db) : ApiBase(db)
     [HttpGet("lessons/{id:int}")]
     public async Task<IActionResult> GetLesson(int id)
     {
-        var user = await RequireUserAsync();
+        var actor = await RequireActorAsync();
         var lesson = await LoadLessonAsync(id);
-        var course = lesson.Module.Course;
-
-        var allowed = CanEdit(user, course) || (course.IsPublished && await IsEnrolledAsync(user.Id, course.Id));
-        if (!allowed) throw new ApiException(403, "Enroll in this course to view its lessons");
+        if (!await CanViewCourseContentAsync(actor, lesson.Module.CourseId))
+            throw new ApiException(403, "Enroll in this course to view its lessons");
         return Ok(lesson.ToDto());
     }
 
     [HttpPut("lessons/{id:int}")]
     public async Task<IActionResult> UpdateLesson(int id, LessonUpdateRequest req)
     {
-        var user = await RequireStaffAsync();
+        var actor = await RequireStaffAsync();
         var lesson = await LoadLessonAsync(id);
-        EnsureCanEdit(user, lesson.Module.Course);
+        await EnsureCanManageCourseAsync(actor, lesson.Module.CourseId);
 
         if (req.Title is not null) lesson.Title = req.Title.Trim();
         if (req.Kind is not null) lesson.Kind = req.Kind;
@@ -112,11 +111,55 @@ public class ContentController(AppDbContext db) : ApiBase(db)
     [HttpDelete("lessons/{id:int}")]
     public async Task<IActionResult> DeleteLesson(int id)
     {
-        var user = await RequireStaffAsync();
+        var actor = await RequireStaffAsync();
         var lesson = await LoadLessonAsync(id);
-        EnsureCanEdit(user, lesson.Module.Course);
+        await EnsureCanManageCourseAsync(actor, lesson.Module.CourseId);
         Db.Lessons.Remove(lesson);
         await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // ---------- progress (students) ----------
+    [HttpGet("progress/courses/{courseId}")]
+    public async Task<IActionResult> CourseProgress(string courseId)
+    {
+        var actor = await RequireStudentAsync();
+        var sid = actor.Student!.StudentId;
+        await GetCourseOr404Async(courseId);
+        var (total, done) = await LessonProgressAsync(sid, courseId);
+        var quizzes = await QuizProgressAsync(sid, courseId);
+        return Ok(new CourseProgressOut(courseId, total, done.Count, Percent(done.Count, total), done, quizzes));
+    }
+
+    [HttpPost("lessons/{id:int}/complete")]
+    public async Task<IActionResult> MarkComplete(int id)
+    {
+        var actor = await RequireStudentAsync();
+        var sid = actor.Student!.StudentId;
+        var lesson = await LoadLessonAsync(id);
+        if (!await IsActivelyEnrolledInCourseAsync(sid, lesson.Module.CourseId))
+            throw new ApiException(403, "Enroll in this course first");
+
+        if (!await Db.LessonProgressRows.AnyAsync(p => p.StudentId == sid && p.LessonId == id))
+        {
+            Db.LessonProgressRows.Add(new LessonProgress { StudentId = sid, LessonId = id });
+            try { await Db.SaveChangesAsync(); }
+            catch (DbUpdateException) { /* already completed in a parallel request */ }
+        }
+        return NoContent();
+    }
+
+    [HttpDelete("lessons/{id:int}/complete")]
+    public async Task<IActionResult> MarkIncomplete(int id)
+    {
+        var actor = await RequireStudentAsync();
+        var sid = actor.Student!.StudentId;
+        var row = await Db.LessonProgressRows.FirstOrDefaultAsync(p => p.StudentId == sid && p.LessonId == id);
+        if (row is not null)
+        {
+            Db.LessonProgressRows.Remove(row);
+            await Db.SaveChangesAsync();
+        }
         return NoContent();
     }
 }

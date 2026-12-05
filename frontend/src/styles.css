@@ -121,3 +121,17 @@ th { color: var(--muted); font-size: .875rem; }
 .tabs button[aria-selected="true"] { color: var(--primary); border-color: var(--primary); }
 .editor-module { border-left: 3px solid var(--primary); padding-left: 1rem; margin-top: 1.25rem; }
 .indent { margin-left: 1rem; }
+
+/* v2: forms, schedules, small helpers */
+.formgrid { display: grid; gap: .75rem 1rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; }
+.formgrid .wide { grid-column: 1 / -1; }
+.pill.bad { background: var(--danger-soft); color: var(--danger); }
+.table-wrap { overflow-x: auto; }
+.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.meta { display: flex; gap: .5rem 1rem; flex-wrap: wrap; color: var(--muted); font-size: .9rem; }
+.dim { opacity: .6; }
+.sched li { padding: .35rem 0; border-bottom: 1px solid var(--line); list-style: none; }
+.sched { padding: 0; margin: 0; }
+.checkcell { text-align: center; }
+details.panel { border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem 1rem; margin-top: .5rem; background: var(--surface); }
+details.panel summary { cursor: pointer; font-weight: 700; }

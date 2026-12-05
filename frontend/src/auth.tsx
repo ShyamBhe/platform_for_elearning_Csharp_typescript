@@ -2,11 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, tokenStore } from "./api";
 import type { User } from "./types";
 
+export interface RegisterInput {
+  email: string;
+  student_name: string;
+  password: string;
+  birth_date: string;
+  phone_no: string;
+}
+
 interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, fullName: string, password: string) => Promise<void>;
+  register: (input: RegisterInput) => Promise<void>;
   logout: () => void;
 }
 
@@ -41,8 +49,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     accept(await api.post<TokenResponse>("/auth/login", { email, password }));
   }, []);
-  const register = useCallback(async (email: string, full_name: string, password: string) => {
-    await api.post("/auth/register", { email, full_name, password });
+  const register = useCallback(async (input: RegisterInput) => {
+    accept(
+      await api.post<TokenResponse>("/auth/register", {
+        ...input,
+        phone_no: input.phone_no.trim() === "" ? null : input.phone_no.trim(),
+      }),
+    );
   }, []);
   const logout = useCallback(() => {
     tokenStore.clear();

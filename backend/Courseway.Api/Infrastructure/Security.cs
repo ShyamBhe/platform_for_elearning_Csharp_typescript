@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 using Courseway.Api.Domain;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -16,18 +15,6 @@ public static class Passwords
         try { return BCrypt.Net.BCrypt.Verify(password, hash); }
         catch (Exception) { return false; } // malformed hash
     }
-}
-
-public static class OneTimeTokens
-{
-    public static string Create()
-    {
-        var bytes = RandomNumberGenerator.GetBytes(32);
-        return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    }
-
-    public static string Hash(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }
 
 public sealed class TokenService(AppSettings settings)

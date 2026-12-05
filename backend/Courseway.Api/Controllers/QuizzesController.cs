@@ -11,7 +11,7 @@ namespace Courseway.Api.Controllers;
 public class QuizzesController(AppDbContext db) : ApiBase(db)
 {
     private async Task<Quiz> LoadQuizAsync(int id) =>
-        await Db.Quizzes.Include(q => q.Questions).ThenInclude(q => q.Choices).FirstOrDefaultAsync(q => q.Id == id)
+        await Db.Quizzes.Include(q => q.Questions).ThenInclude(q => q.Choices).FirstOrDefaultAsync(q => q.QuizId == id)
         ?? throw new ApiException(404, "Quiz not found");
 
     private static void Validate(QuizRequest req)
@@ -31,17 +31,17 @@ public class QuizzesController(AppDbContext db) : ApiBase(db)
             Choices = q.Choices.Select(c => new Choice { Text = c.Text, IsCorrect = c.IsCorrect }).ToList(),
         }).ToList();
 
-    [HttpPost("courses/{courseId:int}/quizzes")]
-    public async Task<IActionResult> Create(int courseId, QuizRequest req)
+    [HttpPost("courses/{courseId}/quizzes")]
+    public async Task<IActionResult> Create(string courseId, QuizRequest req)
     {
-        var user = await RequireStaffAsync();
-        var course = await GetCourseOr404Async(courseId);
-        EnsureCanEdit(user, course);
+        var actor = await RequireStaffAsync();
+        await EnsureCanManageCourseAsync(actor, courseId);
+        await GetCourseOr404Async(courseId);
         Validate(req);
 
         var quiz = new Quiz
         {
-            CourseId = course.Id,
+            CourseId = courseId,
             Title = req.Title.Trim(),
             PassMark = req.PassMark,
             Questions = BuildQuestions(req),
@@ -54,31 +54,29 @@ public class QuizzesController(AppDbContext db) : ApiBase(db)
     [HttpPut("quizzes/{id:int}")]
     public async Task<IActionResult> Replace(int id, QuizRequest req)
     {
-        var user = await RequireStaffAsync();
+        var actor = await RequireStaffAsync();
         var quiz = await LoadQuizAsync(id);
-        var course = await GetCourseOr404Async(quiz.CourseId);
-        EnsureCanEdit(user, course);
+        await EnsureCanManageCourseAsync(actor, quiz.CourseId);
         Validate(req);
 
         Db.Questions.RemoveRange(quiz.Questions); // choices are removed with them
         var fresh = BuildQuestions(req);
-        foreach (var q in fresh) q.QuizId = quiz.Id;
+        foreach (var q in fresh) q.QuizId = quiz.QuizId;
         Db.Questions.AddRange(fresh);
         quiz.Title = req.Title.Trim();
         quiz.PassMark = req.PassMark;
         await Db.SaveChangesAsync();
 
-        var result = new Quiz { Id = quiz.Id, CourseId = quiz.CourseId, Title = quiz.Title, PassMark = quiz.PassMark, Questions = fresh };
+        var result = new Quiz { QuizId = quiz.QuizId, CourseId = quiz.CourseId, Title = quiz.Title, PassMark = quiz.PassMark, Questions = fresh };
         return Ok(result.ToDto(reveal: true));
     }
 
     [HttpDelete("quizzes/{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var user = await RequireStaffAsync();
+        var actor = await RequireStaffAsync();
         var quiz = await Db.Quizzes.FindAsync(id) ?? throw new ApiException(404, "Quiz not found");
-        var course = await GetCourseOr404Async(quiz.CourseId);
-        EnsureCanEdit(user, course);
+        await EnsureCanManageCourseAsync(actor, quiz.CourseId);
         Db.Quizzes.Remove(quiz);
         await Db.SaveChangesAsync();
         return NoContent();
@@ -87,23 +85,22 @@ public class QuizzesController(AppDbContext db) : ApiBase(db)
     [HttpGet("quizzes/{id:int}")]
     public async Task<IActionResult> Get(int id)
     {
-        var user = await RequireUserAsync();
+        var actor = await RequireActorAsync();
         var quiz = await LoadQuizAsync(id);
-        var course = await GetCourseOr404Async(quiz.CourseId);
-
-        var editor = CanEdit(user, course);
-        if (!(editor || (course.IsPublished && await IsEnrolledAsync(user.Id, course.Id))))
+        var manager = await CanManageCourseAsync(actor, quiz.CourseId);
+        if (!manager && !await CanViewCourseContentAsync(actor, quiz.CourseId))
             throw new ApiException(403, "Enroll in this course to take its quizzes");
 
-        return Ok(quiz.ToDto(reveal: editor)); // students never receive the correct answers
+        return Ok(quiz.ToDto(reveal: manager)); // students never receive the correct answers
     }
 
     [HttpPost("quizzes/{id:int}/attempts")]
     public async Task<IActionResult> Submit(int id, AttemptRequest req)
     {
-        var user = await RequireUserAsync();
+        var actor = await RequireStudentAsync();
+        var sid = actor.Student!.StudentId;
         var quiz = await LoadQuizAsync(id);
-        if (!await IsEnrolledAsync(user.Id, quiz.CourseId))
+        if (!await IsActivelyEnrolledInCourseAsync(sid, quiz.CourseId))
             throw new ApiException(403, "Enroll in this course to take its quizzes");
 
         var score = 0;
@@ -112,15 +109,15 @@ public class QuizzesController(AppDbContext db) : ApiBase(db)
         {
             var right = question.Choices.FirstOrDefault(c => c.IsCorrect);
             if (right is null) continue;
-            correct[question.Id] = right.Id;
-            if (req.Answers.TryGetValue(question.Id, out var picked) && picked == right.Id) score++;
+            correct[question.QuestionId] = right.ChoiceId;
+            if (req.Answers.TryGetValue(question.QuestionId, out var picked) && picked == right.ChoiceId) score++;
         }
 
         var total = quiz.Questions.Count;
-        var percent = total == 0 ? 0 : (int)Math.Round(100.0 * score / total, MidpointRounding.AwayFromZero);
+        var percent = Percent(score, total);
         var attempt = new QuizAttempt
         {
-            UserId = user.Id, QuizId = quiz.Id, Score = score, Total = total,
+            StudentId = sid, QuizId = quiz.QuizId, Score = score, Total = total,
             Percent = percent, Passed = percent >= quiz.PassMark,
         };
         Db.QuizAttempts.Add(attempt);
@@ -132,10 +129,10 @@ public class QuizzesController(AppDbContext db) : ApiBase(db)
     [HttpGet("quizzes/{id:int}/attempts/me")]
     public async Task<IActionResult> MyAttempts(int id)
     {
-        var user = await RequireUserAsync();
-        if (!await Db.Quizzes.AnyAsync(q => q.Id == id)) throw new ApiException(404, "Quiz not found");
-        var uid = user.Id;
-        var attempts = await Db.QuizAttempts.Where(a => a.QuizId == id && a.UserId == uid)
+        var actor = await RequireStudentAsync();
+        var sid = actor.Student!.StudentId;
+        if (!await Db.Quizzes.AnyAsync(q => q.QuizId == id)) throw new ApiException(404, "Quiz not found");
+        var attempts = await Db.QuizAttempts.Where(a => a.QuizId == id && a.StudentId == sid)
             .OrderByDescending(a => a.CreatedAt).ToListAsync();
         return Ok(attempts.Select(a => a.ToDto()).ToList());
     }

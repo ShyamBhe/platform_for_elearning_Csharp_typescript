@@ -1,17 +1,16 @@
 import { Route, Routes } from "react-router-dom";
 import { Layout, RequireAuth } from "./components";
+import Account from "./pages/Account";
+import Admin from "./pages/Admin";
 import AuthPage from "./pages/AuthPage";
 import Catalog from "./pages/Catalog";
+import CourseEditor from "./pages/CourseEditor";
 import CourseView from "./pages/CourseView";
 import Learn from "./pages/Learn";
-import QuizPage from "./pages/QuizPage";
 import MyLearning from "./pages/MyLearning";
+import OfferingManage from "./pages/OfferingManage";
+import QuizPage from "./pages/QuizPage";
 import Teach from "./pages/Teach";
-import CourseEditor from "./pages/CourseEditor";
-import Admin from "./pages/Admin";
-import { CheckEmailPage, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./pages/EmailFlows";
-import PrivacyPage from "./pages/Privacy";
-import AccountPrivacyPage from "./pages/AccountPrivacy";
 
 export default function App() {
   return (
@@ -20,18 +19,14 @@ export default function App() {
         <Route index element={<Catalog />} />
         <Route path="login" element={<AuthPage mode="login" />} />
         <Route path="register" element={<AuthPage mode="register" />} />
-        <Route path="check-email" element={<CheckEmailPage />} />
-        <Route path="verify-email" element={<VerifyEmailPage />} />
-        <Route path="forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="reset-password" element={<ResetPasswordPage />} />
-        <Route path="privacy" element={<PrivacyPage />} />
-        <Route path="account/privacy" element={<RequireAuth><AccountPrivacyPage /></RequireAuth>} />
         <Route path="courses/:courseId" element={<CourseView />} />
         <Route path="learn/:courseId/:lessonId?" element={<RequireAuth><Learn /></RequireAuth>} />
         <Route path="quizzes/:quizId" element={<RequireAuth><QuizPage /></RequireAuth>} />
-        <Route path="my" element={<RequireAuth><MyLearning /></RequireAuth>} />
-        <Route path="teach" element={<RequireAuth roles={["instructor", "admin"]}><Teach /></RequireAuth>} />
-        <Route path="teach/:courseId" element={<RequireAuth roles={["instructor", "admin"]}><CourseEditor /></RequireAuth>} />
+        <Route path="account" element={<RequireAuth><Account /></RequireAuth>} />
+        <Route path="my" element={<RequireAuth roles={["student"]}><MyLearning /></RequireAuth>} />
+        <Route path="teach" element={<RequireAuth roles={["teacher", "admin"]}><Teach /></RequireAuth>} />
+        <Route path="teach/:courseId/content" element={<RequireAuth roles={["teacher", "admin"]}><CourseEditor /></RequireAuth>} />
+        <Route path="teach/:courseId/:cycleId" element={<RequireAuth roles={["teacher", "admin"]}><OfferingManage /></RequireAuth>} />
         <Route path="admin" element={<RequireAuth roles={["admin"]}><Admin /></RequireAuth>} />
         <Route path="*" element={<p>Page not found.</p>} />
       </Route>
