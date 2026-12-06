@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
-import { Layout, RequireAuth } from "./components";
+import { Layout } from "./components";
+import { RequireAuth } from "./features/auth/RequireAuth";
 import Account from "./pages/Account";
 import Admin from "./pages/Admin";
 import AuthPage from "./pages/AuthPage";

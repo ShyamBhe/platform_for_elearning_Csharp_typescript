@@ -1,10 +1,37 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { api } from "../api";
-import { useAuth } from "../auth";
-import { ErrorNote, Loading, ProgressBar, VideoPlayer } from "../components";
+import { useNavigate, useParams } from "react-router-dom";
+import { api } from "../services/api";
+import { useAuth } from "../features/auth/useAuth";
+import { ErrorNote, Loading } from "../components";
+import { CourseOutline } from "../features/learning/CourseOutline";
+import { LessonView } from "../features/learning/LessonView";
 import { useLoad } from "../hooks";
+/*
+These are TypeScript types, not actual runtime objects.
+
+They tell TypeScript what kind of data the application expects.
+*/
 import type { CourseDetail, CourseProgress, Lesson } from "../types";
+
+/*
+
+Each import brings functionality from another file or library.
+Import	Where it comes from	Purpose
+useState	React	Stores component state
+useNavigate	React Router	Navigates programmatically
+useParams	React Router	Reads URL parameters
+api	services/api.ts	Communicates with backend
+useAuth	features/auth/useAuth.ts	Gets logged-in user information
+ErrorNote	components/ErrorNote.tsx	Displays errors
+Loading	components/Loading.tsx	Displays loading message
+CourseOutline	features/learning	The sidebar: progress bar, lessons and quizzes (it now holds Link, ProgressBar)
+LessonView	features/learning	The lesson itself and the "mark done" button (it now holds VideoPlayer)
+useLoad	hooks/useLoad.ts	Loads asynchronous data
+CourseDetail	types/course.ts	Type for course information
+CourseProgress	types/progress.ts	Type for progress information
+Lesson	types/lesson.ts	Type for lesson information
+
+*/
 
 export default function Learn() {
   const { courseId, lessonId } = useParams();
@@ -12,6 +39,19 @@ export default function Learn() {
   const navigate = useNavigate();
   const isStudent = user?.role === "student";
 
+  /*
+
+  Let's break this down:
+- export: makes the component available to other files.
+- default: this is the default export from this file.
+- function: defines a function.
+- Learn: the component name.
+Why is it called a React component?
+
+Because it returns JSX that React uses to render the user interface.
+
+  */
+ 
   const course = useLoad(() => api.get<CourseDetail>(`/courses/${courseId}`), [courseId]);
   const progress = useLoad(
     () => (isStudent ? api.get<CourseProgress>(`/progress/courses/${courseId}`) : Promise.resolve(null)),
@@ -51,71 +91,19 @@ export default function Learn() {
 
   return (
     <div className="learn">
-      <aside className="card outline" aria-label="Course outline">
-        <h2 style={{ fontSize: "1.1rem" }}><Link to={`/courses/${c.course.course_id}`}>{c.course.course_description}</Link></h2>
-        {isStudent && (
-          <>
-            <ProgressBar percent={progress.data?.percent ?? 0} />
-            <p className="muted small">{progress.data?.completed_lessons ?? 0} of {progress.data?.total_lessons ?? 0} lessons done</p>
-          </>
-        )}
-        {c.modules.map((m) => (
-          <div key={m.module_id}>
-            <h3>{m.title}</h3>
-            <ul>
-              {m.lessons.map((l) => (
-                <li key={l.lesson_id}>
-                  <Link to={`/learn/${c.course.course_id}/${l.lesson_id}`} className={l.lesson_id === activeId ? "current" : ""} aria-current={l.lesson_id === activeId ? "page" : undefined}>
-                    <span className={`tick ${done.has(l.lesson_id) ? "done" : ""}`} aria-label={done.has(l.lesson_id) ? "Completed" : "Not completed"} />
-                    {l.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        {c.quizzes.length > 0 && <h3>Quizzes</h3>}
-        <ul>
-          {c.quizzes.map((q) => {
-            const p = progress.data?.quizzes.find((x) => x.quiz_id === q.quiz_id);
-            return (
-              <li key={q.quiz_id}>
-                <Link to={`/quizzes/${q.quiz_id}`}>
-                  <span className={`tick ${p?.passed ? "done" : ""}`} />
-                  {q.title} {p && p.best_percent !== null && <span className="muted small">best {p.best_percent}%</span>}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </aside>
-
-      <section className="stack">
-        {lessons.length === 0 && <p className="notice">This course has no lessons yet.</p>}
-        {lesson.error && <ErrorNote message={lesson.error} />}
-        {lesson.data && (
-          <>
-            <h1>{lesson.data.title}</h1>
-            {lesson.data.video_url && <VideoPlayer url={lesson.data.video_url} />}
-            {lesson.data.body && <div className="lesson-body">{lesson.data.body}</div>}
-            {lesson.data.resource_url && (
-              <p>
-                <a className="btn ghost" href={lesson.data.resource_url} target="_blank" rel="noreferrer">Open learning material</a>
-              </p>
-            )}
-            {isStudent ? (
-              <div className="row">
-                <button className="btn" onClick={toggleDone} disabled={busy}>
-                  {isDone ? "Mark as not done" : next ? "Mark done and continue" : "Mark done"}
-                </button>
-                {next && isDone && <Link className="btn ghost" to={`/learn/${c.course.course_id}/${next.lesson_id}`}>Next lesson</Link>}
-              </div>
-            ) : (
-              <p className="muted small">You are viewing this course as {user?.role}. Progress is tracked for students only.</p>
-            )}
-          </>
-        )}
-      </section>
+      <CourseOutline course={c} progress={progress.data} done={done} activeId={activeId} isStudent={isStudent} />
+      <LessonView
+        lesson={lesson.data}
+        error={lesson.error}
+        lessonCount={lessons.length}
+        courseId={c.course.course_id}
+        next={next}
+        isStudent={isStudent}
+        isDone={isDone}
+        busy={busy}
+        role={user?.role}
+        onToggleDone={toggleDone}
+      />
     </div>
   );
 }

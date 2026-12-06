@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
-import { api } from "../api";
-import { useAuth } from "../auth";
+import { api } from "../services/api";
+import { useAuth } from "../features/auth/useAuth";
 import { Empty, ErrorNote, Loading, PhasePill } from "../components";
 import { useLoad } from "../hooks";
 import type { Offering } from "../types";

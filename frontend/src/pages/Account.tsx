@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { api } from "../api";
-import { useAuth } from "../auth";
+import { api } from "../services/api";
+import { useAuth } from "../features/auth/useAuth";
 import { Feedback } from "../components";
 import { useRun } from "../hooks";
 

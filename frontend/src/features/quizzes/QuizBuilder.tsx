@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { ErrorNote } from "../components";
-import type { QuizDraft } from "../types";
+import { ErrorNote } from "../../components";
+import type { QuizDraft } from "../../types";
 
 const blankQuestion = () => ({
   text: "",
   choices: [{ text: "", is_correct: true }, { text: "", is_correct: false }],
 });
 
-export default function QuizBuilder({
+export function QuizBuilder({
   initial, onSave, onCancel,
 }: {
   initial?: QuizDraft;

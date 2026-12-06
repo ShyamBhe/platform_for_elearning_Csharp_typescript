@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { api } from "../api";
-import { ErrorNote, Feedback, Loading } from "../components";
-import { useLoad, useRun } from "../hooks";
-import type { Cycle } from "../types";
-import { fmtDate } from "../utils";
+import { api } from "../../services/api";
+import { ErrorNote, Feedback, Loading } from "../../components";
+import { useLoad, useRun } from "../../hooks";
+import type { Cycle } from "../../types";
+import { fmtDate } from "../../utils";
 
 export default function AdminCycles() {
   const { data, error, loading, reload } = useLoad(() => api.get<Cycle[]>("/cycles"), []);

@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { api } from "../api";
-import { ErrorNote, Feedback, Loading } from "../components";
-import { useLoad, useRun } from "../hooks";
-import type { StudentOut, TeacherOut } from "../types";
-import { fmtDate } from "../utils";
+import { api } from "../../services/api";
+import { ErrorNote, Feedback, Loading } from "../../components";
+import { useLoad, useRun, type RunFn } from "../../hooks";
+import type { StudentOut, TeacherOut } from "../../types";
+import { fmtDate } from "../../utils";
 
 export default function AdminPeople() {
   return (
@@ -14,7 +14,7 @@ export default function AdminPeople() {
   );
 }
 
-function useAccountActions(run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>) {
+function useAccountActions(run: RunFn) {
   const setActive = (userId: number, isActive: boolean) =>
     run(() => api.patch(`/admin/users/${userId}`, { is_active: isActive }), isActive ? "Account reactivated." : "Account deactivated.");
   const resetPassword = (userId: number, name: string) => {

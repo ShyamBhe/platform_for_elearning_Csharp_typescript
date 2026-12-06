@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth";
+import { useAuth } from "../features/auth/useAuth";
 import { ErrorNote } from "../components";
 
 export default function AuthPage({ mode }: { mode: "login" | "register" }) {

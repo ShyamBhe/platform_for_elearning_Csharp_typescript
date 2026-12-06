@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
-import { ErrorNote, Feedback, Loading } from "../components";
-import { useLoad, useRun } from "../hooks";
-import type { Category, CourseListItem } from "../types";
+import { api } from "../../services/api";
+import { ErrorNote, Feedback, Loading } from "../../components";
+import { useLoad, useRun } from "../../hooks";
+import type { Category, CourseListItem } from "../../types";
 
 export default function AdminCatalog() {
   return (

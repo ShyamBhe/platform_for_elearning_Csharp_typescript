@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
-import { ErrorNote, Feedback, Loading, PhasePill } from "../components";
-import { useLoad, useRun } from "../hooks";
-import type { CourseListItem, Cycle, Offering, TeacherOut } from "../types";
-import { fmtDate } from "../utils";
+import { api } from "../../services/api";
+import { ErrorNote, Feedback, Loading, PhasePill } from "../../components";
+import { useLoad, useRun, type RunFn } from "../../hooks";
+import type { CourseListItem, Cycle, Offering, TeacherOut } from "../../types";
+import { fmtDate } from "../../utils";
 
 export default function AdminOfferings() {
   const offerings = useLoad(() => api.get<Offering[]>("/offerings"), []);
@@ -108,7 +108,7 @@ export default function AdminOfferings() {
 function AssignTeachers({ offering, teachers, run }: {
   offering: Offering;
   teachers: TeacherOut[];
-  run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>;
+  run: RunFn;
 }) {
   const [selected, setSelected] = useState<string[]>(offering.teachers.map((t) => t.teacher_id));
   const active = teachers.filter((t) => t.is_active || selected.includes(t.teacher_id));

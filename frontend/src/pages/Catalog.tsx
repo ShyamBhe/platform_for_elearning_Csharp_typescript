@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { api } from "../api";
-import { useAuth } from "../auth";
-import { Empty, ErrorNote, Loading, PhasePill } from "../components";
+import { api } from "../services/api";
+import { useAuth } from "../features/auth/useAuth";
+import { Empty, ErrorNote, Loading } from "../components";
+import { CourseCard } from "../features/courses/CourseCard";
 import { useLoad } from "../hooks";
 import type { Category, Cycle, Offering } from "../types";
-import { fmtDate } from "../utils";
 
 export default function Catalog() {
   const { user } = useAuth();
@@ -52,24 +51,7 @@ export default function Catalog() {
       {offerings.loading && !offerings.data && <Loading />}
       {offerings.data?.length === 0 && <Empty>No courses match. Courses appear here once an administrator offers them in a cycle.</Empty>}
       <div className="grid">
-        {offerings.data?.map((o) => (
-          <article key={`${o.course_id}-${o.cycle_id}`} className="card course-card">
-            <div className="row" style={{ gap: ".4rem" }}>
-              <span className="pill">{o.category_description}</span>
-              <PhasePill start={o.course_start_date} end={o.course_end_date} />
-              {o.enrollment_status === "active" && <span className="pill ok">Enrolled</span>}
-              {o.enrollment_status === "cancelled" && <span className="pill bad">Cancelled</span>}
-            </div>
-            <h3><Link to={`/courses/${o.course_id}`}>{o.course_description}</Link></h3>
-            <div className="meta">
-              <span>{o.cycle_description}</span>
-              <span>{fmtDate(o.course_start_date)} to {fmtDate(o.course_end_date)}</span>
-            </div>
-            <div className="push muted small">
-              {o.teachers.length > 0 ? o.teachers.map((t) => t.teacher_name).join(", ") : "Teacher to be announced"} · {o.enrolled_count} enrolled
-            </div>
-          </article>
-        ))}
+        {offerings.data?.map((o) => <CourseCard key={`${o.course_id}-${o.cycle_id}`} offering={o} />)}
       </div>
     </div>
   );

@@ -1,24 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, tokenStore } from "./api";
-import type { User } from "./types";
-
-export interface RegisterInput {
-  email: string;
-  student_name: string;
-  password: string;
-  birth_date: string;
-  phone_no: string;
-}
-
-interface AuthState {
-  user: User | null;
-  loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (input: RegisterInput) => Promise<void>;
-  logout: () => void;
-}
-
-const Ctx = createContext<AuthState | null>(null);
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, tokenStore } from "../../services/api";
+import type { User } from "../../types";
+import { AuthContext, type RegisterInput } from "./AuthContext";
 
 interface TokenResponse {
   access_token: string;
@@ -63,11 +46,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading, login, register, logout]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
-}
-
-export function useAuth(): AuthState {
-  const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
-  return ctx;
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
