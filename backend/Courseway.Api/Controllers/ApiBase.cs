@@ -23,17 +23,17 @@ public abstract class ApiBase(AppDbContext db) : ControllerBase
 
     // ---------- who is calling ----------
     /// <summary>The signed-in, active user, or null (anonymous, bad token, deactivated account).</summary>
-    protected async Task<AppUser?> GetUserAsync()
+    protected async Task<AppUser?> GetUserAsync(CancellationToken cancellationToken = default)
     {
         var sub = User.FindFirst("sub")?.Value
                   ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         if (!int.TryParse(sub, out var id)) return null;
-        var user = await Db.Users.FindAsync(id);
+        var user = await Db.Users.FindAsync(new object?[] { id }, cancellationToken);
         return user is { IsActive: true } ? user : null;
     }
 
-    protected async Task<AppUser> RequireUserAsync() =>
-        await GetUserAsync() ?? throw new ApiException(401, "Not authenticated");
+    protected async Task<AppUser> RequireUserAsync(CancellationToken cancellationToken = default) =>
+        await GetUserAsync(cancellationToken) ?? throw new ApiException(401, "Not authenticated");
 
     protected async Task<Actor?> GetActorAsync()
     {

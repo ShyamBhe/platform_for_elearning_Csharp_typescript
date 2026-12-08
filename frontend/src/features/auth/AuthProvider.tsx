@@ -33,18 +33,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     accept(await api.post<TokenResponse>("/auth/login", { email, password }));
   }, []);
   const register = useCallback(async (input: RegisterInput) => {
-    accept(
-      await api.post<TokenResponse>("/auth/register", {
-        ...input,
-        phone_no: input.phone_no.trim() === "" ? null : input.phone_no.trim(),
-      }),
-    );
+    await api.post<{ message: string }>("/auth/register", {
+      ...input,
+      phone_no: input.phone_no.trim() === "" ? null : input.phone_no.trim(),
+    });
+  }, []);
+  const resendVerification = useCallback(async (email: string) => {
+    await api.post<{ message: string }>("/auth/resend-verification", { email });
   }, []);
   const logout = useCallback(() => {
     tokenStore.clear();
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading, login, register, logout]);
+  const value = useMemo(
+    () => ({ user, loading, login, register, resendVerification, logout }),
+    [user, loading, login, register, resendVerification, logout],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

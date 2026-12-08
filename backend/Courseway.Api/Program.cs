@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 var settings = AppSettings.From(builder.Configuration);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<TokenService>();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddDbContext<AppDbContext>(o => DatabaseConfig.Configure(o, settings.DatabaseUrl));
 
 builder.Services

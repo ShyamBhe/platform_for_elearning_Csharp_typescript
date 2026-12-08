@@ -5,9 +5,10 @@ namespace Courseway.Api.Infrastructure;
 /// <summary>Generates the next business code for varchar(10) keys, for example S000001 or T000007.</summary>
 public static class Codes
 {
-    public static async Task<string> NextAsync(IQueryable<string> existingIds, string prefix)
+    public static async Task<string> NextAsync(
+        IQueryable<string> existingIds, string prefix, CancellationToken cancellationToken = default)
     {
-        var ids = await existingIds.Where(id => id.StartsWith(prefix)).ToListAsync();
+        var ids = await existingIds.Where(id => id.StartsWith(prefix)).ToListAsync(cancellationToken);
         var max = ids
             .Select(id => int.TryParse(id.AsSpan(prefix.Length), out var n) ? n : 0)
             .DefaultIfEmpty(0)

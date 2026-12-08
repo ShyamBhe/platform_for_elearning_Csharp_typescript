@@ -1,0 +1,31 @@
+@baseUrl = http://localhost:8000
+@email = student@example.test
+@verificationToken = paste-token-from-the-mailpit-link
+
+### Register a student (then open http://localhost:8025 and copy the token from the email link)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "student_name": "Example Student",
+  "password": "Password123",
+  "birth_date": "2000-05-17",
+  "phone_no": null
+}
+
+### Resend verification
+POST {{baseUrl}}/api/auth/resend-verification
+Content-Type: application/json
+
+{
+  "email": "{{email}}"
+}
+
+### Verify the email
+POST {{baseUrl}}/api/auth/verify-email
+Content-Type: application/json
+
+{
+  "token": "{{verificationToken}}"
+}

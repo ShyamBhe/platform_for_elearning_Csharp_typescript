@@ -25,6 +25,16 @@ public class LoginRequest
     [Required] public string Password { get; set; } = "";
 }
 
+public class VerifyEmailRequest
+{
+    [Required] public string Token { get; set; } = "";
+}
+
+public class ResendVerificationRequest
+{
+    [Required, EmailAddress, StringLength(100)] public string Email { get; set; } = "";
+}
+
 public class ChangePasswordRequest
 {
     [Required] public string CurrentPassword { get; set; } = "";

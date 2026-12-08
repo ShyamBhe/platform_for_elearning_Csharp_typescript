@@ -29,9 +29,25 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var (status, body) = await Call(HttpMethod.Post, "/api/auth/register",
             new { email, student_name = name, password = "Password123", birth_date = "2000-05-17", phone_no = "+358401234567" });
-        Assert.Equal(HttpStatusCode.Created, status);
-        Assert.Equal("student", body!["user"].Str("role"));
-        return (body.Str("access_token"), body!["user"].Str("student_id"));
+        Assert.Equal(HttpStatusCode.Accepted, status);
+        Assert.Contains("Check your email", body!.Str("message"));
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = "Password123" })).Status);
+
+        var token = VerificationToken(factory.EmailSender.LastVerificationUrl);
+        var verified = await Call(HttpMethod.Post, "/api/auth/verify-email", new { token });
+        Assert.Equal(HttpStatusCode.OK, verified.Status);
+
+        var accessToken = await LoginAsync(email, "Password123");
+        var me = await Call(HttpMethod.Get, "/api/auth/me", token: accessToken);
+        Assert.Equal("student", me.Body.Str("role"));
+        return (accessToken, me.Body.Str("student_id"));
+    }
+
+    private static string VerificationToken(string? verificationUrl)
+    {
+        Assert.NotNull(verificationUrl);
+        return Uri.UnescapeDataString(new Uri(verificationUrl).Query["?token=".Length..]);
     }
 
     [Fact]
@@ -57,6 +73,17 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             course_id = course, course_description = "Intro to ASP.NET", @abstract = "Short abstract", bibliography = "A book",
             category_id = cat,
         }, admin)).Status);
+        var updatedCourse = await Call(HttpMethod.Put, $"/api/courses/{course}", new
+        {
+            course_description = "Updated ASP.NET",
+            @abstract = "Updated abstract",
+            bibliography = "Updated bibliography",
+            category_id = cat,
+        }, admin);
+        Assert.Equal(HttpStatusCode.OK, updatedCourse.Status);
+        Assert.Equal("Updated ASP.NET", updatedCourse.Body.Str("course_description"));
+        Assert.Equal("Updated abstract", updatedCourse.Body.Str("abstract"));
+        Assert.Equal("Updated bibliography", updatedCourse.Body.Str("bibliography"));
 
         // a course that is not offered yet is a draft: invisible to visitors
         Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Get, $"/api/courses/{course}")).Status);
@@ -240,6 +267,33 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, tooLong.Status);
 
         Assert.Equal("ok", (await Call(HttpMethod.Get, "/api/health")).Body.Str("status"));
+    }
+
+    [Fact]
+    public async Task Registration_requires_verification_and_resend_replaces_the_old_link()
+    {
+        var email = NewEmail("verify");
+        var registration = await Call(HttpMethod.Post, "/api/auth/register", new
+        {
+            email,
+            student_name = "Verify User",
+            password = "Password123",
+            birth_date = "2000-05-17",
+        });
+        Assert.Equal(HttpStatusCode.Accepted, registration.Status);
+        var firstToken = VerificationToken(factory.EmailSender.LastVerificationUrl);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = "Password123" })).Status);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await Call(HttpMethod.Post, "/api/auth/resend-verification", new { email })).Status);
+        var secondToken = VerificationToken(factory.EmailSender.LastVerificationUrl);
+        Assert.NotEqual(firstToken, secondToken);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await Call(HttpMethod.Post, "/api/auth/verify-email", new { token = firstToken })).Status);
+        Assert.Equal(HttpStatusCode.OK,
+            (await Call(HttpMethod.Post, "/api/auth/verify-email", new { token = secondToken })).Status);
+        Assert.Equal(HttpStatusCode.OK,
+            (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = "Password123" })).Status);
     }
 
     [Fact]

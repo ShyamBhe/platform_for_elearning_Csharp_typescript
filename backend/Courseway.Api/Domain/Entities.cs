@@ -10,6 +10,9 @@ public class AppUser
     public string HashedPassword { get; set; } = "";
     public string Role { get; set; } = "student"; // student | teacher | admin
     public bool IsActive { get; set; } = true;
+    public bool IsEmailVerified { get; set; } = true;
+    public string? VerificationTokenHash { get; set; }
+    public DateTimeOffset? VerificationTokenExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

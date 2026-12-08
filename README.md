@@ -85,13 +85,15 @@ infra/                    Azure scripts and the Caddy config
 Needs Docker.
 
 ```bash
-docker compose down -v        # IMPORTANT when upgrading: the database layout changed
 docker compose up --build
 ```
 
 - App: http://localhost:8080
 - API docs (Scalar): http://localhost:8000/scalar
+- Local email inbox (Mailpit): http://localhost:8025
 - Admin login: `admin@example.com` / `ChangeMe123!`
+
+Registration verification emails are captured by Mailpit and are not sent to real inboxes. Create a student account, open Mailpit at http://localhost:8025, open the verification message, and follow its link. The app allows sign-in after the link is verified.
 
 Demo data (a teacher, the course PY101 "Python for Beginners" offered in the current cycle with lessons, a quiz and three classes):
 
@@ -114,10 +116,12 @@ Demo teacher: `teacher@example.com` / `Teacher123!`. Do not seed a live site: th
 Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Node 20+.
 
 ```bash
-docker compose up db                      # terminal 1: database
-cd backend/Courseway.Api && dotnet watch  # terminal 2: API on http://localhost:8000 (Development settings)
+docker compose up db mailpit              # terminal 1: database and local email inbox
+cd backend/Courseway.Api && SMTP_HOST=localhost SMTP_PORT=1025 SMTP_FROM_EMAIL=noreply@courseway.local PUBLIC_APP_URL=http://localhost:5173 dotnet watch  # terminal 2: API
 cd frontend && npm install && npm run dev # terminal 3: UI on http://localhost:5173
 ```
+
+With hot reload, open Mailpit at http://localhost:8025. Verification links point back to the Vite app on port 5173.
 
 ### Tests
 

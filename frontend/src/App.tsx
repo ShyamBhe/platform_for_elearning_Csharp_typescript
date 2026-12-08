@@ -12,6 +12,7 @@ import MyLearning from "./pages/MyLearning";
 import OfferingManage from "./pages/OfferingManage";
 import QuizPage from "./pages/QuizPage";
 import Teach from "./pages/Teach";
+import VerifyEmail from "./pages/VerifyEmail";
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
         <Route index element={<Catalog />} />
         <Route path="login" element={<AuthPage mode="login" />} />
         <Route path="register" element={<AuthPage mode="register" />} />
+        <Route path="verify-email" element={<VerifyEmail />} />
         <Route path="courses/:courseId" element={<CourseView />} />
         <Route path="learn/:courseId/:lessonId?" element={<RequireAuth><Learn /></RequireAuth>} />
         <Route path="quizzes/:quizId" element={<RequireAuth><QuizPage /></RequireAuth>} />

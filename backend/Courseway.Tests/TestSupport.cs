@@ -2,7 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Courseway.Api.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Courseway.Tests;
 
@@ -20,11 +25,34 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("FIRST_ADMIN_PASSWORD", "AdminPass123");
     }
 
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<TestEmailSender>();
+            services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<TestEmailSender>());
+        });
+    }
+
+    public TestEmailSender EmailSender => Services.GetRequiredService<TestEmailSender>();
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
         if (!disposing) return;
         try { File.Delete(_dbFile); } catch (IOException) { /* best effort */ }
+    }
+}
+
+public sealed class TestEmailSender : IEmailSender
+{
+    public string? LastVerificationUrl { get; private set; }
+
+    public Task SendVerificationAsync(string email, string name, string verificationUrl, CancellationToken cancellationToken)
+    {
+        LastVerificationUrl = verificationUrl;
+        return Task.CompletedTask;
     }
 }
 

@@ -6,6 +6,8 @@ namespace Courseway.Api.Dtos;
 // ---------- accounts ----------
 public record MeOut(int Id, string Email, string Role, string Name, string? StudentId, string? TeacherId);
 
+public record MessageOut(string Message);
+
 public record TokenOut(string AccessToken, string TokenType, MeOut User);
 
 // ---------- catalog ----------
