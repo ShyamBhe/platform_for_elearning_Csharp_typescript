@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../services/api";
 import { ErrorNote, Feedback, Loading, PhasePill } from "../../components";
@@ -110,26 +110,58 @@ function AssignTeachers({ offering, teachers, run }: {
   teachers: TeacherOut[];
   run: RunFn;
 }) {
-  const [selected, setSelected] = useState<string[]>(offering.teachers.map((t) => t.teacher_id));
+  const assignedIds = offering.teachers.map((t) => t.teacher_id).sort();
+  const assignedKey = assignedIds.join("|");
+  const [selected, setSelected] = useState<string[]>(assignedIds);
+  const [savedSelected, setSavedSelected] = useState<string[]>(assignedIds);
+  const [saving, setSaving] = useState(false);
+  const panel = useRef<HTMLDetailsElement>(null);
   const active = teachers.filter((t) => t.is_active || selected.includes(t.teacher_id));
+  const hasChanges = selected.length !== savedSelected.length
+    || selected.some((id) => !savedSelected.includes(id));
+
+  useEffect(() => {
+    setSelected(assignedIds);
+    setSavedSelected(assignedIds);
+  // Sync local checkbox state when the server's assigned teachers change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignedKey]);
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
+  async function saveTeachers() {
+    setSaving(true);
+    try {
+      const saved = await run(
+        () => api.put(`/offerings/${offering.course_id}/${offering.cycle_id}/teachers`, { teacher_ids: selected }),
+        "Teachers updated.",
+      );
+      if (saved) {
+        setSavedSelected(selected);
+        if (panel.current) panel.current.open = false;
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <details className="panel">
+    <details className="panel" ref={panel}>
       <summary>Assign teachers</summary>
       {active.length === 0 ? <p className="muted small">Create teacher accounts first (Teachers and students tab).</p> : (
         <>
           {active.map((t) => (
             <label key={t.teacher_id} style={{ fontWeight: 400 }}>
-              <input type="checkbox" checked={selected.includes(t.teacher_id)} onChange={() => toggle(t.teacher_id)} /> {t.teacher_name} <span className="muted small">{t.teacher_id}</span>
+              <input type="checkbox" checked={selected.includes(t.teacher_id)} onChange={() => toggle(t.teacher_id)} disabled={saving} /> {t.teacher_name} <span className="muted small">{t.teacher_id}</span>
             </label>
           ))}
-          <p>
-            <button className="btn small" onClick={() => void run(
-              () => api.put(`/offerings/${offering.course_id}/${offering.cycle_id}/teachers`, { teacher_ids: selected }),
-              "Teachers updated.")}>Save teachers</button>
-          </p>
+          {hasChanges && (
+            <p>
+              <button type="button" className="btn small" disabled={saving} onClick={() => void saveTeachers()}>
+                {saving ? "Saving..." : "Save teachers"}
+              </button>
+            </p>
+          )}
         </>
       )}
     </details>
