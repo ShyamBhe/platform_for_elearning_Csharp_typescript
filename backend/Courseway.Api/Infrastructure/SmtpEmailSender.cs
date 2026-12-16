@@ -8,6 +8,24 @@ public sealed class SmtpEmailSender(IConfiguration configuration, ILogger<SmtpEm
     public async Task SendVerificationAsync(
         string email, string name, string verificationUrl, CancellationToken cancellationToken)
     {
+        var body = $"Hello {WebUtility.HtmlEncode(name)},<br><br>Verify your email address to activate your account: " +
+                   $"<a href=\"{WebUtility.HtmlEncode(verificationUrl)}\">Verify email</a><br><br>" +
+                   "This link expires in 24 hours.";
+        await SendAsync(email, "Verify your Courseway email address", body, "verification", cancellationToken);
+    }
+
+    public async Task SendPasswordResetAsync(
+        string email, string name, string resetUrl, CancellationToken cancellationToken)
+    {
+        var body = $"Hello {WebUtility.HtmlEncode(name)},<br><br>Reset your Courseway password: " +
+                   $"<a href=\"{WebUtility.HtmlEncode(resetUrl)}\">Reset password</a><br><br>" +
+                   "This link expires in 2 hours. If you did not request a reset, you can ignore this email.";
+        await SendAsync(email, "Reset your Courseway password", body, "password reset", cancellationToken);
+    }
+
+    private async Task SendAsync(
+        string email, string subject, string body, string purpose, CancellationToken cancellationToken)
+    {
         var host = configuration["SMTP_HOST"];
         if (string.IsNullOrWhiteSpace(host))
             throw new InvalidOperationException("SMTP_HOST must be configured before sending email.");
@@ -22,10 +40,8 @@ public sealed class SmtpEmailSender(IConfiguration configuration, ILogger<SmtpEm
         using var message = new MailMessage
         {
             From = new MailAddress(fromEmail, fromName),
-            Subject = "Verify your Courseway email address",
-            Body = $"Hello {WebUtility.HtmlEncode(name)},<br><br>Verify your email address to activate your account: " +
-                   $"<a href=\"{WebUtility.HtmlEncode(verificationUrl)}\">Verify email</a><br><br>" +
-                   "This link expires in 24 hours.",
+            Subject = subject,
+            Body = body,
             IsBodyHtml = true,
             BodyEncoding = System.Text.Encoding.UTF8,
             SubjectEncoding = System.Text.Encoding.UTF8,
@@ -45,7 +61,7 @@ public sealed class SmtpEmailSender(IConfiguration configuration, ILogger<SmtpEm
         }
         catch (SmtpException ex)
         {
-            logger.LogError(ex, "SMTP delivery failed for verification email to {Email}", email);
+            logger.LogError(ex, "SMTP delivery failed for {Purpose} email to {Email}", purpose, email);
             throw;
         }
     }

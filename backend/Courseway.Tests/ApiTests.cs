@@ -297,6 +297,51 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Password_reset_works_for_every_role_and_tokens_are_single_use()
+    {
+        var studentEmail = NewEmail("reset-student");
+        await RegisterStudentAsync(studentEmail);
+
+        var adminToken = await LoginAsync("admin@test.dev", "AdminPass123");
+        var teacherEmail = NewEmail("reset-teacher");
+        Assert.Equal(HttpStatusCode.Created, (await Call(HttpMethod.Post, "/api/admin/teachers",
+            new { teacher_name = "Reset Teacher", email = teacherEmail, password = "Password123" }, adminToken)).Status);
+
+        var unknown = await Call(HttpMethod.Post, "/api/auth/request-password-reset", new { email = NewEmail("unknown") });
+        Assert.Equal(HttpStatusCode.Accepted, unknown.Status);
+        const string genericMessage = "If an active account with that email exists, a password reset link has been sent.";
+        Assert.Equal(genericMessage, unknown.Body.Str("message"));
+
+        foreach (var (email, oldPassword) in new[]
+                 {
+                     (studentEmail, "Password123"),
+                     (teacherEmail, "Password123"),
+                     ("admin@test.dev", "AdminPass123"),
+                 })
+        {
+            var requested = await Call(HttpMethod.Post, "/api/auth/request-password-reset", new { email });
+            Assert.Equal(HttpStatusCode.Accepted, requested.Status);
+            Assert.Equal(genericMessage, requested.Body.Str("message"));
+            var resetToken = VerificationToken(factory.EmailSender.LastPasswordResetUrl);
+
+            var completed = await Call(HttpMethod.Post, "/api/auth/reset-password",
+                new { token = resetToken, new_password = "ResetPass123" });
+            Assert.Equal(HttpStatusCode.OK, completed.Status);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Post, "/api/auth/reset-password",
+                new { token = resetToken, new_password = "ResetAgain123" })).Status);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = oldPassword })).Status);
+            Assert.Equal(HttpStatusCode.OK,
+                (await Call(HttpMethod.Post, "/api/auth/login", new { email, password = "ResetPass123" })).Status);
+        }
+
+        // Restore the shared fixture admin credentials for other tests.
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await Call(HttpMethod.Post, "/api/auth/change-password",
+                new { current_password = "ResetPass123", new_password = "AdminPass123" }, adminToken)).Status);
+    }
+
+    [Fact]
     public async Task Admin_manages_accounts_and_passwords()
     {
         var adminLogin = await Call(HttpMethod.Post, "/api/auth/login", new { email = "admin@test.dev", password = "AdminPass123" });

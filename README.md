@@ -123,6 +123,12 @@ cd frontend && npm install && npm run dev # terminal 3: UI on http://localhost:5
 
 With hot reload, open Mailpit at http://localhost:8025. Verification links point back to the Vite app on port 5173.
 
+### Send local app emails to a real inbox
+
+By default, Docker sends email to Mailpit at http://localhost:8025 instead of delivering it externally. To use Gmail locally, edit the ignored root `.env` file with the settings from `.env.local.example` and replace the username and password placeholders. For Gmail, use a Google App Password (requires 2-Step Verification), not your normal account password. Then recreate the backend with `docker compose up -d --force-recreate backend`.
+
+For another SMTP provider, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS` in `.env`. Keep `.env` private and never commit real credentials. `PUBLIC_APP_URL` controls the reset and verification links; for local Docker it should remain `http://localhost:8080`.
+
 ### Tests
 
 ```bash

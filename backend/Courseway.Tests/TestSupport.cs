@@ -48,10 +48,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 public sealed class TestEmailSender : IEmailSender
 {
     public string? LastVerificationUrl { get; private set; }
+    public string? LastPasswordResetUrl { get; private set; }
 
     public Task SendVerificationAsync(string email, string name, string verificationUrl, CancellationToken cancellationToken)
     {
         LastVerificationUrl = verificationUrl;
+        return Task.CompletedTask;
+    }
+
+    public Task SendPasswordResetAsync(string email, string name, string resetUrl, CancellationToken cancellationToken)
+    {
+        LastPasswordResetUrl = resetUrl;
         return Task.CompletedTask;
     }
 }

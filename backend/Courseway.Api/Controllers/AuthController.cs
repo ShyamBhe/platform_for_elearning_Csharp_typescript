@@ -28,6 +28,26 @@ public class AuthController(
     private static string CreateVerificationUrl(string baseUrl, string token) =>
         $"{baseUrl.TrimEnd('/')}/verify-email?token={Uri.EscapeDataString(token)}";
 
+    private static string NewPasswordResetToken() =>
+        WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+
+    private static string HashPasswordResetToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    private static string CreatePasswordResetUrl(string baseUrl, string token) =>
+        $"{baseUrl.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(token)}";
+
+    private async Task<string> UserDisplayNameAsync(AppUser user, CancellationToken cancellationToken)
+    {
+        if (user.Role == "student")
+            return await Db.Students.Where(s => s.UserId == user.Id).Select(s => s.StudentName).FirstOrDefaultAsync(cancellationToken)
+                   ?? user.Email;
+        if (user.Role == "teacher")
+            return await Db.Teachers.Where(t => t.UserId == user.Id).Select(t => t.TeacherName).FirstOrDefaultAsync(cancellationToken)
+                   ?? user.Email;
+        return user.Role == "admin" ? "Administrator" : user.Email;
+    }
+
     private async Task SendVerificationAsync(AppUser user, string name, CancellationToken cancellationToken)
     {
         var token = NewVerificationToken();
@@ -137,6 +157,52 @@ public class AuthController(
         }
 
         return Accepted(new MessageOut("If the account needs verification, a new link has been sent."));
+    }
+
+    [HttpPost("request-password-reset")]
+    public async Task<IActionResult> RequestPasswordReset(RequestPasswordResetRequest req, CancellationToken cancellationToken)
+    {
+        var email = req.Email.Trim().ToLowerInvariant();
+        var user = await Db.Users.FirstOrDefaultAsync(u => u.Email == email && u.IsActive, cancellationToken);
+        if (user is not null)
+        {
+            var token = NewPasswordResetToken();
+            user.PasswordResetTokenHash = HashPasswordResetToken(token);
+            user.PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(2);
+            await Db.SaveChangesAsync(cancellationToken);
+
+            var baseUrl = configuration["PUBLIC_APP_URL"] ?? "http://localhost:8080";
+            try
+            {
+                await emailSender.SendPasswordResetAsync(
+                    user.Email, await UserDisplayNameAsync(user, cancellationToken),
+                    CreatePasswordResetUrl(baseUrl, token), cancellationToken);
+            }
+            catch (Exception ex) when (ex is SmtpException or InvalidOperationException)
+            {
+                user.PasswordResetTokenHash = null;
+                user.PasswordResetTokenExpiresAt = null;
+                await Db.SaveChangesAsync(cancellationToken);
+                logger.LogError(ex, "Unable to send password reset email to {Email}", user.Email);
+            }
+        }
+
+        return Accepted(new MessageOut("If an active account with that email exists, a password reset link has been sent."));
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(CompletePasswordResetRequest req, CancellationToken cancellationToken)
+    {
+        var tokenHash = HashPasswordResetToken(req.Token);
+        var user = await Db.Users.FirstOrDefaultAsync(u => u.PasswordResetTokenHash == tokenHash, cancellationToken);
+        if (user is null || !user.IsActive || user.PasswordResetTokenExpiresAt is not { } expiresAt || expiresAt <= DateTimeOffset.UtcNow)
+            throw new ApiException(400, "Password reset link is invalid or has expired");
+
+        user.HashedPassword = Passwords.Hash(req.NewPassword);
+        user.PasswordResetTokenHash = null;
+        user.PasswordResetTokenExpiresAt = null;
+        await Db.SaveChangesAsync(cancellationToken);
+        return Ok(new MessageOut("Your password has been reset. You can now sign in."));
     }
 
     [HttpPost("login")]

@@ -7,10 +7,12 @@ import AuthPage from "./pages/AuthPage";
 import Catalog from "./pages/Catalog";
 import CourseEditor from "./pages/CourseEditor";
 import CourseView from "./pages/CourseView";
+import ForgotPassword from "./pages/ForgotPassword";
 import Learn from "./pages/Learn";
 import MyLearning from "./pages/MyLearning";
 import OfferingManage from "./pages/OfferingManage";
 import QuizPage from "./pages/QuizPage";
+import ResetPassword from "./pages/ResetPassword";
 import Teach from "./pages/Teach";
 import VerifyEmail from "./pages/VerifyEmail";
 
@@ -21,6 +23,8 @@ export default function App() {
         <Route index element={<Catalog />} />
         <Route path="login" element={<AuthPage mode="login" />} />
         <Route path="register" element={<AuthPage mode="register" />} />
+        <Route path="forgot-password" element={<ForgotPassword />} />
+        <Route path="reset-password" element={<ResetPassword />} />
         <Route path="verify-email" element={<VerifyEmail />} />
         <Route path="courses/:courseId" element={<CourseView />} />
         <Route path="learn/:courseId/:lessonId?" element={<RequireAuth><Learn /></RequireAuth>} />

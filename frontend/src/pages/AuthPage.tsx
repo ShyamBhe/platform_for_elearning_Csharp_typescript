@@ -98,6 +98,7 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
         />
         {!isLogin && <span className="muted small">At least 8 characters.</span>}
       </div>
+      {isLogin && <p className="muted small"><Link to="/forgot-password">Forgot your password?</Link></p>}
       <p style={{ marginTop: "1.25rem" }}>
         <button className="btn" disabled={busy}>{isLogin ? "Sign in" : "Create account"}</button>
       </p>

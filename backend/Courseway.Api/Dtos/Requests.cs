@@ -35,6 +35,17 @@ public class ResendVerificationRequest
     [Required, EmailAddress, StringLength(100)] public string Email { get; set; } = "";
 }
 
+public class RequestPasswordResetRequest
+{
+    [Required, EmailAddress, StringLength(100)] public string Email { get; set; } = "";
+}
+
+public class CompletePasswordResetRequest
+{
+    [Required] public string Token { get; set; } = "";
+    [Required, StringLength(64, MinimumLength = 8)] public string NewPassword { get; set; } = "";
+}
+
 public class ChangePasswordRequest
 {
     [Required] public string CurrentPassword { get; set; } = "";

@@ -13,6 +13,8 @@ public class AppUser
     public bool IsEmailVerified { get; set; } = true;
     public string? VerificationTokenHash { get; set; }
     public DateTimeOffset? VerificationTokenExpiresAt { get; set; }
+    public string? PasswordResetTokenHash { get; set; }
+    public DateTimeOffset? PasswordResetTokenExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

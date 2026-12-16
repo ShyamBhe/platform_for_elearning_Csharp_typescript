@@ -1,6 +1,7 @@
 @baseUrl = http://localhost:8000
 @email = student@example.test
 @verificationToken = paste-token-from-the-mailpit-link
+@passwordResetToken = paste-token-from-the-password-reset-email
 
 ### Register a student (then open http://localhost:8025 and copy the token from the email link)
 POST {{baseUrl}}/api/auth/register
@@ -28,4 +29,21 @@ Content-Type: application/json
 
 {
   "token": "{{verificationToken}}"
+}
+
+### Request a password reset (same response whether the account exists or not)
+POST {{baseUrl}}/api/auth/request-password-reset
+Content-Type: application/json
+
+{
+  "email": "{{email}}"
+}
+
+### Complete password reset (copy the token from the email link)
+POST {{baseUrl}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{passwordResetToken}}",
+  "new_password": "NewPassword123"
 }

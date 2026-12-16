@@ -131,7 +131,7 @@ public class AdminController(AppDbContext db) : ApiBase(db)
         return NoContent();
     }
 
-    /// <summary>Until email-based password reset exists, admins can set a new password for anyone.</summary>
+    /// <summary>Admins can manually set a new password for any account.</summary>
     [HttpPost("users/{userId:int}/password")]
     public async Task<IActionResult> ResetPassword(int userId, PasswordResetRequest req)
     {

@@ -42,6 +42,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(u => u.Role).HasMaxLength(20);
             e.Property(u => u.IsEmailVerified).HasDefaultValue(true);
             e.Property(u => u.VerificationTokenHash).HasMaxLength(64);
+            e.Property(u => u.PasswordResetTokenHash).HasMaxLength(64);
         });
 
         // ---------- Core model ----------

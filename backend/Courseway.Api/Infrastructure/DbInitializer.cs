@@ -6,7 +6,7 @@ namespace Courseway.Api.Infrastructure;
 
 public static class DbInitializer
 {
-    private static async Task EnsureEmailVerificationColumnsAsync(AppDbContext db)
+    private static async Task EnsureAccountTokenColumnsAsync(AppDbContext db)
     {
         if (db.Database.IsNpgsql())
         {
@@ -14,12 +14,14 @@ public static class DbInitializer
                 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_email_verified boolean NOT NULL DEFAULT TRUE;
                 ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_hash character varying(64);
                 ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at timestamp with time zone;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token_hash character varying(64);
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token_expires_at timestamp with time zone;
                 """);
             return;
         }
 
         if (!db.Database.IsSqlite())
-            throw new InvalidOperationException($"Email verification schema updates are not supported for {db.Database.ProviderName}.");
+            throw new InvalidOperationException($"Account token schema updates are not supported for {db.Database.ProviderName}.");
 
         var connection = db.Database.GetDbConnection();
         var closeConnection = connection.State != System.Data.ConnectionState.Open;
@@ -39,6 +41,8 @@ public static class DbInitializer
                 ("is_email_verified", "INTEGER NOT NULL DEFAULT 1"),
                 ("verification_token_hash", "TEXT NULL"),
                 ("verification_token_expires_at", "TEXT NULL"),
+                ("password_reset_token_hash", "TEXT NULL"),
+                ("password_reset_token_expires_at", "TEXT NULL"),
             };
             foreach (var (name, definition) in additions)
             {
@@ -65,7 +69,7 @@ public static class DbInitializer
                 // Until then the tables are created from the model, like the first version of the project did.
                 if (db.Database.GetMigrations().Any()) await db.Database.MigrateAsync();
                 else await db.Database.EnsureCreatedAsync();
-                await EnsureEmailVerificationColumnsAsync(db);
+                await EnsureAccountTokenColumnsAsync(db);
                 break;
             }
             catch (Exception ex) when (attempt < 8)
